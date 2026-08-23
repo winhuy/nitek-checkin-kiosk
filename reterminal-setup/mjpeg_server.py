@@ -197,7 +197,9 @@ def build_camera_cmd():
         '--height', '480',
         '--framerate', '30',
         '--codec', 'mjpeg',
-        '--quality', '80',
+        '--quality', '85',
+        '--sharpness', '1.5',
+        '--flush',
         '--nopreview'
     ]
 

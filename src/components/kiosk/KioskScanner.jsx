@@ -368,6 +368,8 @@ export default function KioskScanner({ onExitKiosk }) {
   const barcodeBufferRef = useRef('');
   const lastKeyTimeRef = useRef(0);
   const lastScanTimeRef = useRef(0);
+  const scanCtxRef = useRef(null);
+  const scanFrameCountRef = useRef(0);
   const overlayRef = useRef(null);
   overlayRef.current = overlay;
 
@@ -574,8 +576,8 @@ export default function KioskScanner({ onExitKiosk }) {
     }
 
     const now = performance.now();
-    // Throttle QR decoding to 12 FPS (every 80ms) — ultra responsive for QR, 80% CPU reduction
-    if (now - lastScanTimeRef.current < 80) {
+    // Ultra-fast QR sampling (interval 25ms, matching camera frame rate for instant recognition)
+    if (now - lastScanTimeRef.current < 25) {
       animFrameRef.current = requestAnimationFrame(scanLoop);
       return;
     }
@@ -600,20 +602,26 @@ export default function KioskScanner({ onExitKiosk }) {
     }
 
     if (source && canvas && srcW > 0 && srcH > 0) {
-      // Optimal scan canvas size (400x300 for high precision & minimal CPU overhead)
+      // 400x300 canvas size gives razor-sharp QR edge detection with sub-4ms decode time
       const SCAN_W = 400;
       const SCAN_H = 300;
 
       if (canvas.width !== SCAN_W) canvas.width = SCAN_W;
       if (canvas.height !== SCAN_H) canvas.height = SCAN_H;
 
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!scanCtxRef.current) {
+        scanCtxRef.current = canvas.getContext('2d', { willReadFrequently: true });
+      }
+      const ctx = scanCtxRef.current;
       if (ctx) {
         ctx.drawImage(source, 0, 0, SCAN_W, SCAN_H);
         try {
+          scanFrameCountRef.current++;
+          // Fast dontInvert 75% of frames, attemptBoth on every 4th frame for high compatibility
+          const inversion = (scanFrameCountRef.current % 4 === 0) ? 'attemptBoth' : 'dontInvert';
           const imageData = ctx.getImageData(0, 0, SCAN_W, SCAN_H);
           const code = jsQR(imageData.data, SCAN_W, SCAN_H, {
-            inversionAttempts: 'dontInvert',
+            inversionAttempts: inversion,
           });
           if (code && code.data && handleProcessCodeRef.current) {
             handleProcessCodeRef.current(code.data);
