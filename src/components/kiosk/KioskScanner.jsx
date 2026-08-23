@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, checkIsLate } from '../../contexts/ClubContext';
+import logoImg from '../../assets/logo.jpg';
 import {
   IconScanner,
   IconCheckCircle,
@@ -774,8 +775,8 @@ export default function KioskScanner({ onExitKiosk }) {
         {/* Brand & Mode */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <img
-            src="/logo.jpg"
-            alt="Logo"
+            src={logoImg}
+            alt="NITEK Logo"
             style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.2)' }}
           />
           <div>

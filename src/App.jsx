@@ -1,4 +1,5 @@
 import { Component, useState, useEffect } from 'react';
+import logoImg from './assets/logo.jpg';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { EventProvider } from './contexts/EventContext';
@@ -236,7 +237,7 @@ function AppShell() {
           {/* Brand */}
           <div className="header-brand">
             <img
-              src="/logo.jpg"
+              src={logoImg}
               alt="NITEK Logo"
               style={{
                 width: 42,

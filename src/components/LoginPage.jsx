@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { IconLock, IconKey, IconShield } from './common/CustomIcons';
+import logoImg from '../assets/logo.jpg';
 
 export default function LoginPage({ onSuccess }) {
   const { login, loading, error } = useAuth();
@@ -34,7 +35,7 @@ export default function LoginPage({ onSuccess }) {
         {/* Brand */}
         <div style={{ textAlign: 'center', marginBottom: 36 }}>
           <img
-            src="/logo.jpg"
+            src={logoImg}
             alt="NITEK Logo"
             style={{
               width: 84, height: 84,
