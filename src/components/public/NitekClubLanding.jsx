@@ -3,6 +3,14 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import logoImg from '../../assets/logo.jpg';
+import kitAssemblyImg from '../../assets/gallery/kit-assembly.jpg';
+import mentorCodingImg from '../../assets/gallery/mentor-coding.jpg';
+import nguyenHueStemTeamImg from '../../assets/gallery/nguyen-hue-stem-team.jpg';
+import stemLabLectureImg from '../../assets/gallery/stem-lab-lecture.jpg';
+import teamDoiMoiImg from '../../assets/gallery/team-doi-moi.jpg';
+import vexFieldMatchImg from '../../assets/gallery/vex-field-match.jpg';
+import vexRobotCloseupImg from '../../assets/gallery/vex-robot-closeup.jpg';
+import workshopCertificatesImg from '../../assets/gallery/workshop-certificates.jpg';
 import {
   buildCertificateVerifyUrl,
   fetchPublicCertificateStats,
@@ -51,9 +59,76 @@ const EASE_OUT = [0.16, 1, 0.3, 1];
 const SECTION_NAV_ITEMS = [
   { id: 'nitek-pillars', label: 'Lĩnh vực' },
   { id: 'nitek-projects', label: 'Dự án' },
+  { id: 'nitek-gallery', label: 'Hình ảnh' },
   { id: 'nitek-team', label: 'Tổ chức' },
   { id: 'nitek-certificates', label: 'Chứng nhận', isCert: true },
   { id: 'nitek-members', label: 'Thành viên', isMembers: true },
+];
+
+const HERO_SLIDES = [
+  {
+    src: nguyenHueStemTeamImg,
+    alt: 'Thành viên CLB NITEK và học sinh tại Phòng STEM THPT Nguyễn Huệ',
+    caption: 'Phòng STEM Innovation • THPT Nguyễn Huệ',
+  },
+  {
+    src: vexRobotCloseupImg,
+    alt: 'Robot VEX IQ do CLB NITEK chế tạo và lập trình trên sân thi đấu',
+    caption: 'VEX IQ Basebot • Thử nghiệm tự hành',
+  },
+  {
+    src: stemLabLectureImg,
+    alt: 'Hướng dẫn lập trình Robotics VEXcode tại CLB NITEK',
+    caption: 'Thực hành VEXcode IQ • Chia sẻ kỹ thuật',
+  },
+];
+
+const GALLERY_ITEMS = [
+  {
+    id: 'workshop-cert',
+    size: 'wide',
+    tag: 'WORKSHOP STEM • THPT NGUYỄN HUỆ',
+    title: 'Trao chứng nhận hoàn thành Workshop giáo dục STEM tại THPT Nguyễn Huệ',
+    caption: 'Khoảnh khắc học sinh THPT Nguyễn Huệ nhận chứng nhận trải nghiệm sau buổi thực hành Robotics & IoT cùng đội ngũ NITEK.',
+    src: workshopCertificatesImg,
+    alt: 'Học sinh THPT Nguyễn Huệ nhận chứng nhận hoàn thành Workshop STEM cùng CLB NITEK',
+  },
+  {
+    id: 'vex-closeup',
+    size: 'medium',
+    tag: 'ROBOTICS • VEX IQ',
+    title: 'Cận cảnh Robot VEX IQ vận hành trên sân thực nghiệm',
+    caption: 'Thử nghiệm kết cấu tay gắp, bánh đa hướng và thuật toán điều khiển tự hành trên sân đấu chuẩn VEX IQ.',
+    src: vexRobotCloseupImg,
+    alt: 'Cận cảnh robot VEX IQ với bánh đa hướng và tay gắp trên sân đấu',
+  },
+  {
+    id: 'mentor-coding',
+    size: 'standard',
+    tag: 'MENTORING • GEN I',
+    title: 'Mentor NITEK hướng dẫn lập trình & thiết kế trực tiếp',
+    caption: 'Thành viên NITEK GEN I đồng hành 1-1 cùng học sinh xây dựng chương trình điều khiển robot.',
+    src: mentorCodingImg,
+    alt: 'Mentor NITEK GEN I hướng dẫn học sinh lập trình trên laptop',
+  },
+  {
+    id: 'kit-assembly',
+    size: 'standard',
+    tag: 'CHẾ TẠO • CƠ KHÍ',
+    title: 'Thực hành lắp ráp cơ khí theo mô hình hướng dẫn 3D',
+    caption: 'Học sinh tự tay phân loại linh kiện, lắp đặt truyền động và hoàn thiện khung robot VEX IQ.',
+    src: kitAssemblyImg,
+    alt: 'Học sinh thực hành lắp ráp robot từ bộ kit VEX IQ cùng mentor NITEK',
+  },
+  {
+    id: 'stem-team',
+    size: 'standard',
+    tag: 'KHÔNG GIAN LAB',
+    title: 'Không gian Phòng STEM Innovation — THPT Nguyễn Huệ',
+    caption: 'Tập thể CLB Robotics & IoT NITEK cùng học sinh nhà trường trong các hoạt động gắn kết cộng đồng STEM.',
+    src: nguyenHueStemTeamImg,
+    alt: 'Tập thể học sinh THPT Nguyễn Huệ tại Phòng STEM Innovation Petrovietnam',
+  },
 ];
 
 const TECHNICAL_PILLARS = [
@@ -93,6 +168,8 @@ const FEATURED_PROJECTS = [
     title: 'Workshop STEM "Mở Khóa Tiềm Năng 2026"',
     description:
       'Chuỗi hoạt động trải nghiệm phòng STEM tại THPT Nguyễn Huệ, hướng dẫn học sinh lập trình robot VEX IQ tự hành và trực tiếp khắc laser trên gỗ.',
+    image: stemLabLectureImg,
+    imageAlt: 'Buổi hướng dẫn lập trình VEXcode IQ trong Workshop STEM tại THPT Nguyễn Huệ',
     specs: [
       { key: 'Nền tảng', value: 'VEX IQ + Laser Cutter' },
       { key: 'Địa điểm', value: 'Phòng STEM • THPT Nguyễn Huệ' },
@@ -105,6 +182,8 @@ const FEATURED_PROJECTS = [
     title: 'Hệ thống an toàn & tiết kiệm điện tự động cho lớp học',
     description:
       'Ứng dụng ESP32 kết hợp cảm biến chuyển động (PIR), cảm biến khói, cảm biến ánh sáng và module GSM để tự động hóa quản lý điện năng và cảnh báo cháy nổ.',
+    image: teamDoiMoiImg,
+    imageAlt: 'Nhóm học sinh nghiên cứu và phát triển dự án KHKT tại phòng STEM NITEK',
     specs: [
       { key: 'Vi điều khiển', value: 'ESP32 Dual-Core' },
       { key: 'Cảm biến', value: 'PIR • Khói MQ • Quang trở + GSM' },
@@ -112,13 +191,15 @@ const FEATURED_PROJECTS = [
   },
   {
     featured: false,
-    kicker: 'SÂN CHƠI CÔNG NGHỆ • CẤP THÀNH PHỐ 2026',
-    title: 'Sân chơi Robotics & STEM cấp Thành phố',
+    kicker: 'SÂN CHƠI CÔNG NGHỆ • THPT NGUYỄN HUỆ',
+    title: 'Sân chơi công nghệ & Workshop giáo dục STEM',
     description:
-      'Tham gia giao lưu, trình diễn công nghệ tại các sự kiện STEM (sự kiện Robotics tại Đại Nội Huế, Robotics Thành Phố Huế 2026).',
+      'Tổ chức những buổi workshop về giáo dục STEM ở trường THPT Nguyễn Huệ, mang đến không gian trải nghiệm thực tế để học sinh trực tiếp lắp ráp robot, lập trình và khám phá khoa học kỹ thuật.',
+    image: vexFieldMatchImg,
+    imageAlt: 'Hoạt động sân chơi công nghệ và workshop giáo dục STEM tại trường THPT Nguyễn Huệ',
     specs: [
-      { key: 'Dấu ấn', value: 'Đại Nội Huế & Robotics TP. Huế' },
-      { key: 'Hoạt động', value: 'Thi đấu & Trình diễn Robot' },
+      { key: 'Hoạt động', value: 'Workshop giáo dục STEM' },
+      { key: 'Địa điểm', value: 'Trường THPT Nguyễn Huệ' },
     ],
   },
 ];
@@ -325,6 +406,8 @@ export default function NitekClubLanding({
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [activeNavSection, setActiveNavSection] = useState('nitek-pillars');
   const [activePillarIndex, setActivePillarIndex] = useState(0);
+  const [heroSlideIndex, setHeroSlideIndex] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
   const [certStats, setCertStats] = useState({ totalCount: 0, validCount: 0 });
 
   // Certificate Search States
@@ -484,6 +567,28 @@ export default function NitekClubLanding({
   );
 
   const selectedPillar = TECHNICAL_PILLARS[activePillarIndex] || TECHNICAL_PILLARS[0];
+  const currentHeroSlide = HERO_SLIDES[heroSlideIndex] || HERO_SLIDES[0];
+
+  // Auto-cycle hero lab showcase softly unless reduced motion is preferred
+  useEffect(() => {
+    if (prefersReduced) return undefined;
+    const id = setInterval(() => {
+      setHeroSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 5200);
+    return () => clearInterval(id);
+  }, [prefersReduced]);
+
+  // Keyboard navigation for photo lightbox
+  useEffect(() => {
+    if (lightboxIndex === null) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLightboxIndex(null);
+      else if (e.key === 'ArrowRight') setLightboxIndex((i) => (i + 1) % GALLERY_ITEMS.length);
+      else if (e.key === 'ArrowLeft') setLightboxIndex((i) => (i - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIndex]);
 
   return (
     <div className="nitek-landing">
@@ -646,6 +751,36 @@ export default function NitekClubLanding({
               <span className="nitek-spec-code">NH-HS / 2026</span>
             </div>
 
+            <div className="nitek-spec-media">
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={currentHeroSlide.caption}
+                  src={currentHeroSlide.src}
+                  alt={currentHeroSlide.alt}
+                  className="nitek-spec-media-img"
+                  initial={prefersReduced ? false : { opacity: 0.2 }}
+                  animate={{ opacity: 1 }}
+                  exit={prefersReduced ? undefined : { opacity: 0.2 }}
+                  transition={{ duration: 0.35, ease: EASE_OUT }}
+                />
+              </AnimatePresence>
+              <div className="nitek-spec-media-overlay">
+                <span className="nitek-spec-media-caption">{currentHeroSlide.caption}</span>
+                <div className="nitek-spec-dots" role="tablist" aria-label="Chọn ảnh CLB NITEK">
+                  {HERO_SLIDES.map((sl, idx) => (
+                    <button
+                      key={sl.caption}
+                      type="button"
+                      aria-label={`Xem ảnh ${idx + 1}: ${sl.caption}`}
+                      aria-selected={heroSlideIndex === idx}
+                      className={`nitek-spec-dot-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
+                      onClick={() => setHeroSlideIndex(idx)}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <div className="nitek-spec-metrics">
               <div className="nitek-spec-cell">
                 <div className="nitek-spec-num">
@@ -794,20 +929,119 @@ export default function NitekClubLanding({
               onPointerMove={handleSurfacePointerMove}
               className={`nitek-project-item nitek-spotlight-surface ${proj.featured ? 'nitek-project-item--featured' : ''}`}
             >
-              <div>
-                <div className="nitek-project-kicker">{proj.kicker}</div>
-                <h3 className="nitek-project-title">{proj.title}</h3>
-                <p className="nitek-project-desc">{proj.description}</p>
-              </div>
-              <div className={proj.featured ? 'nitek-project-meta-box' : ''}>
-                {proj.specs.map((sp) => (
-                  <div key={sp.key} className="nitek-meta-row">
-                    <span className="nitek-meta-key">{sp.key}</span>
-                    <span className="nitek-meta-val">{sp.value}</span>
+              {proj.featured ? (
+                <>
+                  <div className="nitek-project-featured-side">
+                    <div>
+                      <div className="nitek-project-kicker">{proj.kicker}</div>
+                      <h3 className="nitek-project-title">{proj.title}</h3>
+                      <p className="nitek-project-desc">{proj.description}</p>
+                    </div>
+                    <div>
+                      {proj.specs.map((sp) => (
+                        <div key={sp.key} className="nitek-meta-row">
+                          <span className="nitek-meta-key">{sp.key}</span>
+                          <span className="nitek-meta-val">{sp.value}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <div className="nitek-project-media-featured">
+                    <img
+                      src={proj.image}
+                      alt={proj.imageAlt || proj.title}
+                      className="nitek-project-img"
+                      loading="lazy"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {proj.image && (
+                    <div className="nitek-project-media-top">
+                      <img
+                        src={proj.image}
+                        alt={proj.imageAlt || proj.title}
+                        className="nitek-project-img"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <div className="nitek-project-kicker">{proj.kicker}</div>
+                    <h3 className="nitek-project-title">{proj.title}</h3>
+                    <p className="nitek-project-desc">{proj.description}</p>
+                  </div>
+                  <div>
+                    {proj.specs.map((sp) => (
+                      <div key={sp.key} className="nitek-meta-row">
+                        <span className="nitek-meta-key">{sp.key}</span>
+                        <span className="nitek-meta-val">{sp.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </article>
+          ))}
+        </div>
+      </motion.section>
+
+      {/* 3B. EDITORIAL FANPAGE GALLERY */}
+      <motion.section
+        id="nitek-gallery"
+        aria-labelledby="nitek-gallery-heading"
+        {...revealMotion}
+      >
+        <div className="nitek-section-head">
+          <div>
+            <div className="nitek-section-index">03 // HÌNH ẢNH HOẠT ĐỘNG TỪ FANPAGE</div>
+            <h2 id="nitek-gallery-heading" className="nitek-section-title">
+              Khoảnh khắc thực tế tại Phòng STEM &amp; Workshop
+            </h2>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <p className="nitek-section-sub">
+              Tư liệu hình ảnh từ các bài viết công khai trên Fanpage CLB Robotics &amp; IoT NITEK.
+            </p>
+            <a
+              href={FANPAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nitek-spec-qr-btn"
+              style={{ textDecoration: 'none' }}
+            >
+              <IconFacebook size={14} color="var(--nitek-cobalt)" /> Xem Fanpage <IconArrowUpRight size={13} />
+            </a>
+          </div>
+        </div>
+
+        <div className="nitek-gallery-grid">
+          {GALLERY_ITEMS.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setLightboxIndex(idx)}
+              className={`nitek-gallery-card ${
+                item.size === 'wide'
+                  ? 'nitek-gallery-card--wide'
+                  : item.size === 'medium'
+                    ? 'nitek-gallery-card--medium'
+                    : ''
+              }`}
+              aria-label={`Phóng to ảnh: ${item.title}`}
+            >
+              <img
+                src={item.src}
+                alt={item.alt}
+                className="nitek-gallery-img"
+                loading="lazy"
+              />
+              <div className="nitek-gallery-caption">
+                <span className="nitek-gallery-tag">{item.tag}</span>
+                <span className="nitek-gallery-title">{item.title}</span>
+              </div>
+            </button>
           ))}
         </div>
       </motion.section>
@@ -820,7 +1054,7 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <div>
-            <div className="nitek-section-index">03 // CƠ CẤU TỔ CHỨC</div>
+            <div className="nitek-section-index">04 // CƠ CẤU TỔ CHỨC</div>
             <h2 id="nitek-team-heading" className="nitek-section-title">
               Điều phối bởi 3 ban chuyên trách
             </h2>
@@ -885,7 +1119,7 @@ export default function NitekClubLanding({
         <div className="nitek-cert-shell">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
             <div>
-              <div className="nitek-section-index">04 // NITEK CERTIFICATES</div>
+              <div className="nitek-section-index">05 // NITEK CERTIFICATES</div>
               <h2 id="nitek-cert-heading" className="nitek-section-title" style={{ fontSize: 'clamp(22px, 2.6vw, 28px)' }}>
                 Tra cứu &amp; Xác thực Chứng nhận Điện tử
               </h2>
@@ -1073,7 +1307,7 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <div>
-            <div className="nitek-section-index">05 // CỔNG SINH HOẠT &amp; THÀNH VIÊN CLB</div>
+            <div className="nitek-section-index">06 // CỔNG SINH HOẠT &amp; THÀNH VIÊN CLB</div>
             <h2 id="nitek-members-heading" className="nitek-section-title">
               Danh sách thành viên &amp; Lịch sinh hoạt CLB
             </h2>
@@ -1500,6 +1734,111 @@ export default function NitekClubLanding({
       </footer>
 
       <JoinClubModal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} />
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {lightboxIndex !== null && GALLERY_ITEMS[lightboxIndex] && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setLightboxIndex(null)}
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 10050,
+                  background: 'rgba(2, 6, 23, 0.88)',
+                  backdropFilter: 'blur(10px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 20,
+                }}
+              >
+                <motion.div
+                  initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReduced ? undefined : { opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: EASE_OUT }}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    maxWidth: 920,
+                    width: '100%',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 18,
+                    overflow: 'hidden',
+                    boxShadow: '0 28px 80px rgba(0, 0, 0, 0.65)',
+                  }}
+                >
+                  <div style={{ position: 'relative', background: '#020617' }}>
+                    <img
+                      src={GALLERY_ITEMS[lightboxIndex].src}
+                      alt={GALLERY_ITEMS[lightboxIndex].alt}
+                      style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain', display: 'block' }}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Đóng ảnh"
+                      onClick={() => setLightboxIndex(null)}
+                      style={{
+                        position: 'absolute',
+                        top: 12,
+                        right: 12,
+                        width: 36,
+                        height: 36,
+                        borderRadius: '50%',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        background: 'rgba(15,23,42,0.75)',
+                        color: '#ffffff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <IconX size={16} />
+                    </button>
+                  </div>
+
+                  <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: 700, color: 'var(--accent-primary)', marginBottom: 4 }}>
+                        {GALLERY_ITEMS[lightboxIndex].tag} ({lightboxIndex + 1}/{GALLERY_ITEMS.length})
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>
+                        {GALLERY_ITEMS[lightboxIndex].title}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+                        {GALLERY_ITEMS[lightboxIndex].caption}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setLightboxIndex((i) => (i - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length)}
+                      >
+                        Trước
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setLightboxIndex((i) => (i + 1) % GALLERY_ITEMS.length)}
+                      >
+                        Tiếp
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }
