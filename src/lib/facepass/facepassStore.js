@@ -474,7 +474,7 @@ export async function logFacepassAudit({
   }
 }
 
-export const FACEPASS_MIGRATION_SQL_SNIPPET = `CREATE TABLE IF NOT EXISTS facepass_profiles (
+export const FACEPASS_MIGRATION_SQL_SNIPPET = `CREATE TABLE IF NOT EXISTS public.facepass_profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   subject_type VARCHAR(20) NOT NULL CHECK (subject_type IN ('club_member', 'event_attendee')),
   subject_id UUID NOT NULL,
@@ -487,4 +487,17 @@ export const FACEPASS_MIGRATION_SQL_SNIPPET = `CREATE TABLE IF NOT EXISTS facepa
   avatar_data TEXT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (subject_type, subject_id)
-);`;
+);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.facepass_profiles TO anon, authenticated, service_role;
+ALTER TABLE public.facepass_profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "facepass_profiles_select_public" ON public.facepass_profiles;
+DROP POLICY IF EXISTS "facepass_profiles_insert_public" ON public.facepass_profiles;
+DROP POLICY IF EXISTS "facepass_profiles_update_public" ON public.facepass_profiles;
+DROP POLICY IF EXISTS "facepass_profiles_delete_public" ON public.facepass_profiles;
+CREATE POLICY "facepass_profiles_select_public" ON public.facepass_profiles FOR SELECT USING (true);
+CREATE POLICY "facepass_profiles_insert_public" ON public.facepass_profiles FOR INSERT WITH CHECK (true);
+CREATE POLICY "facepass_profiles_update_public" ON public.facepass_profiles FOR UPDATE USING (true);
+CREATE POLICY "facepass_profiles_delete_public" ON public.facepass_profiles FOR DELETE USING (true);
+NOTIFY pgrst, 'reload schema';`;
