@@ -4,7 +4,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { EventProvider } from './contexts/EventContext';
 import { ClubProvider } from './contexts/ClubContext';
-import { SettingsProvider } from './contexts/SettingsContext';
+import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { isConfigured } from './lib/supabaseClient';
 import StatsWidget from './components/StatsWidget';
 import LoginPage from './components/LoginPage';
@@ -17,6 +17,7 @@ import ThemePullCord from './components/ThemePullCord';
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const ScannerView = lazy(() => import('./components/ScannerView'));
 const EventManagerModal = lazy(() => import('./components/EventManagerModal'));
+const DefaultViewSettingsModal = lazy(() => import('./components/DefaultViewSettingsModal'));
 const ClubDashboard = lazy(() => import('./components/club/ClubDashboard'));
 const KioskScanner = lazy(() => import('./components/kiosk/KioskScanner'));
 
@@ -199,9 +200,12 @@ function RoleBadge({ role }) {
 // ─── Main App Shell (after auth check) ────────────────────────────────
 function AppShell() {
   const { session, isAdmin, isReception, isGuest, logout, role } = useAuth();
+  const { webMode } = useSettings();
+  const isBasicMode = webMode === 'basic';
   const [activeTab, setActiveTab] = useState('public');
   const [showLogin, setShowLogin] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [showModeModal, setShowModeModal] = useState(false);
   const [isKioskMode, setIsKioskMode] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -215,12 +219,12 @@ function AppShell() {
   const isSmallMobile = windowWidth <= 480;
   const isMobile = windowWidth <= 768;
 
-  // Available tabs based on role with custom vector icons
+  // Available tabs based on role and active Web Mode (Basic = CLB only; Event = full modules)
   const tabs = [
     { id: 'public',    label: 'Trang Công Khai',  icon: IconGlobe, always: true },
-    { id: 'scanner',   label: 'Soát Vé Event',    icon: IconScanner, show: isReception },
+    { id: 'scanner',   label: 'Soát Vé Event',    icon: IconScanner, show: isReception && !isBasicMode },
     { id: 'club',      label: 'CLB Điểm Danh',    icon: IconUsers, show: isReception },
-    { id: 'admin',     label: 'Quản Lý',          icon: IconDashboard, show: isAdmin },
+    { id: 'admin',     label: 'Quản Lý',          icon: IconDashboard, show: isAdmin && !isBasicMode },
   ].filter(t => t.always || t.show);
 
   // Reset tab if no longer accessible
@@ -289,12 +293,25 @@ function AppShell() {
             </nav>
           )}
 
-          {/* Event selector or Club Session selector + Realtime Clock + Right side: role + auth */}
+          {/* Event selector (hidden in Basic mode) or Club Session selector + Mode toggle + Clock + Auth */}
           <div className="header-controls">
             {validTab === 'club' ? (
               <ClubSessionHeaderSelector />
-            ) : (
+            ) : !isBasicMode ? (
               <EventSelector onOpenCreateModal={() => setShowEventModal(true)} />
+            ) : null}
+            {!isGuest && (isAdmin || isReception) && (
+              <button
+                id="btn-header-web-mode"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowModeModal(true)}
+                title="Chuyển đổi Chế độ Cơ Bản (CLB) và Chế độ Có Sự Kiện"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
+              >
+                <IconSettings size={14} color="var(--accent-primary)" />
+                <span className="header-hide-mobile">{isBasicMode ? 'Cơ Bản' : 'Sự Kiện'}</span>
+              </button>
             )}
             {!isSmallMobile && <RealtimeClock />}
             {!isMobile && <span className="realtime-dot header-hide-mobile">LIVE</span>}
@@ -336,18 +353,22 @@ function AppShell() {
         {/* Main app content */}
         {!(showLogin && isGuest) && (
           <ComponentErrorBoundary name="Chính">
-            {/* Stats row: Club attendance stats in CLB tab, Event stats in other tabs */}
+            {/* Stats row: Club attendance stats in CLB tab; Event stats only in Event mode */}
             {!isGuest && (
-              validTab === 'club' ? <ClubStatsWidget /> : <StatsWidget />
+              validTab === 'club'
+                ? <ClubStatsWidget />
+                : !isBasicMode
+                  ? <StatsWidget />
+                  : null
             )}
 
-            {/* Public view: checked-in list */}
+            {/* Public view: checked-in list / NITEK Club Landing Page */}
             <div hidden={validTab !== 'public'}>
               <PublicView />
             </div>
 
-            {/* Scanner: reception + admin */}
-            {isReception && validTab === 'scanner' && (
+            {/* Scanner: reception + admin (Event Mode only) */}
+            {isReception && !isBasicMode && validTab === 'scanner' && (
               <Suspense fallback={<TabLoadingFallback />}>
                 <ScannerView isActive={validTab === 'scanner'} />
               </Suspense>
@@ -360,8 +381,8 @@ function AppShell() {
               </Suspense>
             )}
 
-            {/* Admin dashboard */}
-            {isAdmin && validTab === 'admin' && (
+            {/* Admin dashboard (Event Mode only) */}
+            {isAdmin && !isBasicMode && validTab === 'admin' && (
               <Suspense fallback={<TabLoadingFallback />}>
                 <AdminDashboard />
               </Suspense>
@@ -374,12 +395,22 @@ function AppShell() {
       <ThemePullCord />
 
       {/* Global Event Manager Modal */}
-      {showEventModal && (
+      {showEventModal && !isBasicMode && (
         <Suspense fallback={null}>
           <EventManagerModal
             isOpen={showEventModal}
             onClose={() => setShowEventModal(false)}
             initialMode="create"
+          />
+        </Suspense>
+      )}
+
+      {/* Web Mode & Landing Settings Modal */}
+      {showModeModal && (
+        <Suspense fallback={null}>
+          <DefaultViewSettingsModal
+            isOpen={showModeModal}
+            onClose={() => setShowModeModal(false)}
           />
         </Suspense>
       )}

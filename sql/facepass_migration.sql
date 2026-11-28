@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS public.system_settings (
 );
 
 INSERT INTO public.system_settings (key, value, updated_at)
-VALUES ('default_landing_view', 'auto', NOW())
+VALUES
+  ('default_landing_view', 'auto', NOW()),
+  ('web_operation_mode', 'basic', NOW())
 ON CONFLICT (key) DO NOTHING;
 
 -- 4. GRANTS & ROW LEVEL SECURITY (Khớp chuẩn NITEK public/anon)

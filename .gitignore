@@ -24,3 +24,5 @@ facepass-bridge/__pycache__/
 facepass-bridge/**/__pycache__/
 public/ort/
 release
+.agents/skills/ui-ux-pro-max/
+.gemini/skills/ui-ux-pro-max/

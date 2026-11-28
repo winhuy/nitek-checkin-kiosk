@@ -5,15 +5,31 @@ const SettingsContext = createContext();
 
 const SETTING_KEY = 'default_landing_view';
 const STORAGE_KEY = 'nitek_default_landing_view';
+const WEB_MODE_KEY = 'web_operation_mode';
+const WEB_MODE_STORAGE_KEY = 'nitek_web_operation_mode';
 const MISSING_TABLE_KEY = 'nitek_sys_settings_missing';
 
 export function SettingsProvider({ children }) {
   const [defaultLandingView, setDefaultLandingViewState] = useState(() => {
     return localStorage.getItem(STORAGE_KEY) || 'auto'; // 'auto' | 'event' | 'club'
   });
+  const [webMode, setWebModeState] = useState(() => {
+    const saved = localStorage.getItem(WEB_MODE_STORAGE_KEY);
+    return saved === 'event' ? 'event' : 'basic'; // 'basic' | 'event'
+  });
   const [loading, setLoading] = useState(true);
 
-  // Fetch setting from Supabase or fallback to localStorage
+  const applySettingRow = (key, value) => {
+    if (key === SETTING_KEY && value) {
+      setDefaultLandingViewState(value);
+      localStorage.setItem(STORAGE_KEY, value);
+    } else if (key === WEB_MODE_KEY && (value === 'basic' || value === 'event')) {
+      setWebModeState(value);
+      localStorage.setItem(WEB_MODE_STORAGE_KEY, value);
+    }
+  };
+
+  // Fetch settings from Supabase or fallback to localStorage
   const fetchSettings = async () => {
     if (!supabase || sessionStorage.getItem(MISSING_TABLE_KEY) === '1') {
       setLoading(false);
@@ -23,9 +39,8 @@ export function SettingsProvider({ children }) {
     try {
       const { data, error } = await supabase
         .from('system_settings')
-        .select('*')
-        .eq('key', SETTING_KEY)
-        .maybeSingle();
+        .select('key, value')
+        .in('key', [SETTING_KEY, WEB_MODE_KEY]);
 
       if (error) {
         if (error.code === 'PGRST205' || error.code === '42P01' || String(error.message || '').includes('system_settings')) {
@@ -34,9 +49,10 @@ export function SettingsProvider({ children }) {
         return false;
       }
 
-      if (data && data.value) {
-        setDefaultLandingViewState(data.value);
-        localStorage.setItem(STORAGE_KEY, data.value);
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          applySettingRow(row.key, row.value);
+        }
       }
       return true;
     } catch (_err) {
@@ -59,9 +75,8 @@ export function SettingsProvider({ children }) {
           'postgres_changes',
           { event: '*', schema: 'public', table: 'system_settings' },
           (payload) => {
-            if (payload.new && payload.new.key === SETTING_KEY && payload.new.value) {
-              setDefaultLandingViewState(payload.new.value);
-              localStorage.setItem(STORAGE_KEY, payload.new.value);
+            if (payload.new && payload.new.key && payload.new.value) {
+              applySettingRow(payload.new.key, payload.new.value);
             }
           }
         )
@@ -76,23 +91,30 @@ export function SettingsProvider({ children }) {
     };
   }, []);
 
+  const persistSettingKey = async (key, value) => {
+    if (!supabase || sessionStorage.getItem(MISSING_TABLE_KEY) === '1') return;
+    try {
+      await supabase.from('system_settings').upsert({
+        key,
+        value,
+        updated_at: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Could not persist system setting to Supabase:', err);
+    }
+  };
+
   const setDefaultLandingView = async (newView) => {
     setDefaultLandingViewState(newView);
     localStorage.setItem(STORAGE_KEY, newView);
+    await persistSettingKey(SETTING_KEY, newView);
+  };
 
-    if (supabase) {
-      try {
-        await supabase
-          .from('system_settings')
-          .upsert({
-            key: SETTING_KEY,
-            value: newView,
-            updated_at: new Date().toISOString(),
-          });
-      } catch (err) {
-        console.warn('Could not persist system setting to Supabase:', err);
-      }
-    }
+  const setWebMode = async (newMode) => {
+    const normalized = newMode === 'event' ? 'event' : 'basic';
+    setWebModeState(normalized);
+    localStorage.setItem(WEB_MODE_STORAGE_KEY, normalized);
+    await persistSettingKey(WEB_MODE_KEY, normalized);
   };
 
   return (
@@ -100,6 +122,8 @@ export function SettingsProvider({ children }) {
       value={{
         defaultLandingView,
         setDefaultLandingView,
+        webMode,
+        setWebMode,
         loading,
         fetchSettings,
       }}

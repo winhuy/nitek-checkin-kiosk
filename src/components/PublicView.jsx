@@ -6,42 +6,28 @@ import { useEvents, isEventArchived, getEventStatusInfo, parseFlexibleDate } fro
 import { useClub, calculateMemberDiligenceScore, isTeacherMember, getAbsenceDeadline, isAbsenceDeadlinePassed } from '../contexts/ClubContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
-import { copyToClipboard } from '../lib/clipboard';
-import { safeViewTransition, attachSpotlight } from '../lib/transitions';
+import { attachSpotlight } from '../lib/transitions';
 import EventStoryModal from './EventStoryModal';
 import DefaultViewSettingsModal from './DefaultViewSettingsModal';
 import LiveWelcomeOverlay from './LiveWelcomeOverlay';
 import EventCountdownClock from './common/EventCountdownClock';
+import NitekClubLanding from './public/NitekClubLanding';
 import {
-  IconSearch,
   IconTicket,
   IconBuilding,
   IconCalendar,
   IconClock,
   IconMapPin,
-  IconStar,
-  IconPin,
   IconUsers,
   IconSchool,
-  IconQrCode,
   IconDownload,
   IconCrown,
-  IconCopy,
-  IconCheckCircle,
   IconMail,
   IconAlertTriangle,
   IconLock,
   IconX,
   IconCamera,
-  IconCheck,
   IconSparkles,
-  IconTrash,
-  IconDot,
-  IconUser,
-  IconFileText,
-  IconMessageSquare,
-  IconChevronDown,
-  IconChevronUp,
   IconSettings,
 } from './common/CustomIcons';
 
@@ -404,7 +390,8 @@ export default function PublicView({ isGuest = false, isClub = false }) {
   const { isGuest: authIsGuest, isAdmin, isReception } = useAuth();
   const effectiveIsGuest = isGuest || authIsGuest;
   const { selectedEventId, selectedEvent, events = [] } = useEvents();
-  const { defaultLandingView } = useSettings();
+  const { defaultLandingView, webMode } = useSettings();
+  const isBasicMode = webMode === 'basic';
   const { members: clubMembers = [], sessions: clubSessions = [], allAttendanceRecords = [], activeSession, submitAbsenceRequest, reviewAbsenceRequest, revokeAbsence } = useClub();
 
   const safeEvents = (Array.isArray(events) ? events : []).filter(e => !isEventArchived(e));
@@ -412,7 +399,7 @@ export default function PublicView({ isGuest = false, isClub = false }) {
   const safeClubSessions = Array.isArray(clubSessions) ? clubSessions : [];
 
   const [activeSubTab, setActiveSubTab] = useState(() => {
-    if (isClub) return 'club';
+    if (isClub || isBasicMode) return 'club';
     if (defaultLandingView === 'club') return 'club';
     if (defaultLandingView === 'event') {
       const nonArchived = (Array.isArray(events) ? events : []).filter(e => !isEventArchived(e));
@@ -422,8 +409,12 @@ export default function PublicView({ isGuest = false, isClub = false }) {
     return nonArchived.length === 0 ? 'club' : 'event';
   });
 
-  // Automatically adjust if default landing view changes or safeEvents changes
+  // Automatically adjust if webMode, defaultLandingView or safeEvents changes
   useEffect(() => {
+    if (isBasicMode) {
+      setActiveSubTab('club');
+      return;
+    }
     if (defaultLandingView === 'club') {
       setActiveSubTab('club');
     } else if (defaultLandingView === 'event') {
@@ -438,7 +429,7 @@ export default function PublicView({ isGuest = false, isClub = false }) {
         setActiveSubTab('club');
       }
     }
-  }, [defaultLandingView, safeEvents.length]);
+  }, [isBasicMode, defaultLandingView, safeEvents.length]);
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
@@ -447,13 +438,9 @@ export default function PublicView({ isGuest = false, isClub = false }) {
   const [eventSearch, setEventSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('all'); // 'all' | 'checked_in' | 'pending'
   const [vipCategoryFilter, setVipCategoryFilter] = useState('regular'); // 'regular' | 'vip' | 'all'
-  
-  const [memberSearch, setMemberSearch] = useState('');
   const [qrMember, setQrMember] = useState(null);
   const [storyEvt, setStoryEvt] = useState(null);
   const [showAbsenceModal, setShowAbsenceModal] = useState(false);
-  const [absenceFilterTab, setAbsenceFilterTab] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
-  const [isAbsenceSectionOpen, setIsAbsenceSectionOpen] = useState(false);
   const [welcomingGuests, setWelcomingGuests] = useState([]);
   const [isStageMode, setIsStageMode] = useState(false);
   const channelRef = useRef(null);
@@ -631,20 +618,12 @@ export default function PublicView({ isGuest = false, isClub = false }) {
     return !q || a.full_name.toLowerCase().includes(q) || a.ticket_code.toLowerCase().includes(q) || (a.company || '').toLowerCase().includes(q);
   });
 
-  // Filtered Club Members
-  const filteredMembers = (clubMembers || []).filter(m => {
-    const q = memberSearch.toLowerCase();
-    return !q 
-      || m.full_name.toLowerCase().includes(q) 
-      || (m.class_name || '').toLowerCase().includes(q);
-  });
-
   const evtStatus = getEventStatusInfo(nextEvent);
 
   return (
     <div style={{ paddingBottom: 32 }}>
-      {/* ── Sub Navigation Tabs (Only shown if there are active events) ── */}
-      {safeEvents.length > 0 && (
+      {/* ── Sub Navigation Tabs (Shown only in Event Mode with active events) ── */}
+      {!isBasicMode && safeEvents.length > 0 && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20, flexWrap: 'wrap'
         }}>
@@ -671,7 +650,7 @@ export default function PublicView({ isGuest = false, isClub = false }) {
               style={{ flex: 1, borderRadius: 'var(--radius-md)', padding: '8px 10px', fontSize: 13, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               onClick={() => setActiveSubTab('club')}
             >
-              <IconUsers size={15} /> <span className="desktop-only">CLB & Sinh Hoạt</span><span className="mobile-only">CLB</span> ({safeClubMembers.length})
+              <IconUsers size={15} /> <span className="desktop-only">CLB NITEK</span><span className="mobile-only">CLB</span> ({safeClubMembers.length})
               {defaultLandingView === 'club' && (
                 <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 6, background: activeSubTab === 'club' ? 'rgba(255,255,255,0.25)' : 'var(--border-color)', marginLeft: 4, fontWeight: 700 }}>
                   Mặc định
@@ -693,19 +672,19 @@ export default function PublicView({ isGuest = false, isClub = false }) {
                 fontSize: 12,
                 borderRadius: 'var(--radius-md)',
               }}
-              title="Cài đặt giao diện mở mặc định khi vào web"
+              title="Cài đặt chế độ web và giao diện mặc định"
             >
               <IconSettings size={14} color="var(--accent-primary)" />
-              <span>Cài đặt mặc định: <strong style={{ color: 'var(--text-primary)' }}>{defaultLandingView === 'event' ? 'Sự Kiện' : defaultLandingView === 'club' ? 'CLB & Sinh Hoạt' : 'Tự động'}</strong></span>
+              <span>Chế độ: <strong style={{ color: 'var(--text-primary)' }}>Sự Kiện ({defaultLandingView === 'event' ? 'Ưu tiên Event' : defaultLandingView === 'club' ? 'Ưu tiên CLB' : 'Tự động'})</strong></span>
             </button>
           )}
         </div>
       )}
 
       {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 1: SỰ KIỆN & KHÁCH MỜI (Chỉ hiển thị khi có sự kiện hoạt động)*/}
+      {/* TAB 1: SỰ KIỆN & KHÁCH MỜI (Chỉ hiển thị ở Chế độ Có Sự Kiện)    */}
       {/* ════════════════════════════════════════════════════════════════ */}
-      {safeEvents.length > 0 && activeSubTab === 'event' && (
+      {!isBasicMode && safeEvents.length > 0 && activeSubTab === 'event' && (
         <div>
           {/* Card Buổi/Event tiếp theo */}
           <div className="hero-session-card">
@@ -973,447 +952,27 @@ export default function PublicView({ isGuest = false, isClub = false }) {
       )}
 
       {/* ════════════════════════════════════════════════════════════════ */}
-      {/* TAB 2: THÀNH VIÊN CLB & BUỔI SINH HOẠT TẾP THEO                 */}
+      {/* TAB 2: LANDING PAGE CLB NITEK & DANH SÁCH THÀNH VIÊN CLB         */}
       {/* ════════════════════════════════════════════════════════════════ */}
-      {(activeSubTab === 'club' || safeEvents.length === 0) && (
-        <div>
-          {/* Card Buổi Sinh Hoạt CLB Tiếp Theo */}
-          <div className="hero-session-card">
-            {(() => {
-              const sessionStatus = getSessionDisplayStatus(nextSession);
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
-                  <span
-                    className="badge"
-                    style={{
-                      fontSize: 11,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      background: sessionStatus.bg,
-                      color: sessionStatus.color,
-                      border: `1px solid ${sessionStatus.border}`,
-                      padding: '3px 10px',
-                      borderRadius: 12,
-                      fontWeight: 700,
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        backgroundColor: sessionStatus.color,
-                        display: 'inline-block',
-                        ...(sessionStatus.isOpen ? { animation: 'pulse 1.5s infinite', boxShadow: `0 0 8px ${sessionStatus.color}` } : {})
-                      }}
-                    />
-                    {sessionStatus.label}
-                  </span>
-                  {sessionStatus.isOpen && <span className="realtime-dot" style={{ fontSize: 11 }}>LIVE REALTIME</span>}
-                  {sessionStatus.isClosed && (
-                    <span style={{ fontSize: 11, color: '#94a3b8', background: 'rgba(148, 163, 184, 0.1)', border: '1px solid rgba(148, 163, 184, 0.25)', padding: '2px 8px', borderRadius: 8, fontWeight: 600 }}>
-                      Buổi đã kết thúc
-                    </span>
-                  )}
-                  {sessionStatus.isScheduled && (
-                    <span style={{ fontSize: 11, color: '#60a5fa', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.25)', padding: '2px 8px', borderRadius: 8, fontWeight: 600 }}>
-                      Chưa bắt đầu • Sắp diễn ra
-                    </span>
-                  )}
-                  {nextSession && (
-                    nextSession.is_mandatory === false ? (
-                      <span style={{
-                        background: 'rgba(245,158,11,0.15)', color: '#f59e0b',
-                        border: '1px solid rgba(245,158,11,0.3)',
-                        padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700,
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                      }}>
-                        <IconStar size={12} color="#f59e0b" /> Buổi Tự Nguyện (Không tính vắng)
-                      </span>
-                    ) : (
-                      <span style={{
-                        background: 'rgba(59,130,246,0.15)', color: '#60a5fa',
-                        border: '1px solid rgba(59,130,246,0.3)',
-                        padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700,
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                      }}>
-                        <IconPin size={12} color="#60a5fa" /> Buổi Bắt Buộc
-                      </span>
-                    )
-                  )}
-                </div>
-              );
-            })()}
-
-            <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 8px' }}>
-              {nextSession ? nextSession.title : 'Chưa có lịch sinh hoạt được lên trước'}
-            </h2>
-
-            {nextSession && (
-              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>
-                {nextSession.session_date && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <IconCalendar size={14} color="var(--accent-primary)" /> <strong>Ngày sinh hoạt:</strong> {new Date(nextSession.session_date).toLocaleDateString('vi-VN')}
-                  </span>
-                )}
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <IconClock size={14} color="var(--accent-primary)" /> <strong>Giờ sinh hoạt quy định:</strong> <strong style={{ color: 'var(--accent-primary)' }}>{nextSession.start_time || '08:00'}</strong> (Thời gian trễ cho phép: {nextSession.grace_period_minutes ?? 15} phút)
-                </span>
-                {nextSession.location && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <IconMapPin size={14} color="var(--accent-primary)" /> <strong>Địa điểm:</strong> {nextSession.location}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Absence Requests Status List Section (Collapsible Accordion for Next Session Only) */}
-          {(() => {
-            const targetSession = nextSession;
-            const allAbsenceRequests = [];
-
-            if (targetSession) {
-              const records = targetSession.club_attendance_records || [];
-              records.forEach(r => {
-                const isPending = r.checkin_status === 'pending_excuse';
-                const isAbsenceNote = (r.notes || '').includes('[ĐƠN XIN BÁO VẮNG]');
-
-                if (isPending || isAbsenceNote) {
-                  const member = safeClubMembers.find(m => m.id === r.member_id) || r.club_members;
-                  const cleanReason = (r.notes || '')
-                    .replace(/\[ĐƠN XIN BÁO VẮNG\]:?\s*/gi, '')
-                    .trim() || 'Gửi đơn xin vắng sinh hoạt';
-
-                  let statusKey = 'pending';
-                  if (r.checkin_status === 'excused') statusKey = 'approved';
-                  else if (r.checkin_status === 'unexcused') statusKey = 'rejected';
-
-                  allAbsenceRequests.push({
-                    id: r.id,
-                    member,
-                    session: targetSession,
-                    statusKey,
-                    rawStatus: r.checkin_status,
-                    reason: cleanReason,
-                    rawNotes: r.notes,
-                    createdAt: r.created_at || r.checked_in_at,
-                  });
-                }
-              });
-            }
-
-            const pendingCount = allAbsenceRequests.filter(r => r.statusKey === 'pending').length;
-            const approvedCount = allAbsenceRequests.filter(r => r.statusKey === 'approved').length;
-            const rejectedCount = allAbsenceRequests.filter(r => r.statusKey === 'rejected').length;
-
-            const filteredAbsenceRequests = allAbsenceRequests.filter(r => {
-              if (absenceFilterTab === 'pending') return r.statusKey === 'pending';
-              if (absenceFilterTab === 'approved') return r.statusKey === 'approved';
-              if (absenceFilterTab === 'rejected') return r.statusKey === 'rejected';
-              return true;
-            });
-
-            return (
-              <div className="hero-session-card" style={{
-                padding: '14px 20px',
-                marginBottom: 24,
-              }}>
-                {/* Clickable Header Bar */}
-                <div
-                  onClick={() => setIsAbsenceSectionOpen(!isAbsenceSectionOpen)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <IconFileText size={16} /> Trạng Thái Các Đơn Xin Báo Vắng Sinh Hoạt ({allAbsenceRequests.length})
-                    </h3>
-
-                    {targetSession && (
-                      targetSession.status === 'closed' || targetSession.status === 'completed' ? (
-                        <span style={{ fontSize: 11, color: '#94a3b8', background: 'rgba(148,163,184,0.15)', border: '1px solid rgba(148,163,184,0.3)', padding: '2px 8px', borderRadius: 8, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <IconDot size={8} color="#94a3b8" /> Buổi đã kết thúc: {targetSession.title}
-                        </span>
-                      ) : targetSession.status === 'open' ? (
-                        <span style={{ fontSize: 11, color: '#10b981', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', padding: '2px 8px', borderRadius: 8, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block', animation: 'pulse 1.5s infinite' }} />
-                          Buổi đang diễn ra: {targetSession.title}
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: 11, color: 'var(--accent-primary)', background: 'rgba(37,99,235,0.12)', border: '1px solid rgba(37,99,235,0.25)', padding: '2px 8px', borderRadius: 8, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <IconPin size={12} /> Buổi tiếp theo: {targetSession.title}
-                        </span>
-                      )
-                    )}
-
-                    <div style={{ display: 'flex', gap: 8, fontSize: 12, marginLeft: 4, alignItems: 'center' }}>
-                      {pendingCount > 0 && <span style={{ color: '#fbbf24', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#fbbf24" /> {pendingCount} chờ duyệt</span>}
-                      {approvedCount > 0 && <span style={{ color: '#34d399', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#34d399" /> {approvedCount} đã duyệt</span>}
-                      {rejectedCount > 0 && <span style={{ color: '#f87171', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#f87171" /> {rejectedCount} không chấp nhận</span>}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, pointerEvents: 'none', fontSize: 12, padding: '4px 12px', fontWeight: 700 }}
-                  >
-                    {isAbsenceSectionOpen ? <>Thu gọn <IconChevronUp size={14} /></> : <>Xem chi tiết <IconChevronDown size={14} /></>}
-                  </button>
-                </div>
-
-                {/* Collapsible Body */}
-                {isAbsenceSectionOpen && (
-                  <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-                    {/* Filter Tabs */}
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-                      <button
-                        className={`btn btn-sm ${absenceFilterTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={(e) => { e.stopPropagation(); setAbsenceFilterTab('all'); }}
-                      >
-                        Tất cả ({allAbsenceRequests.length})
-                      </button>
-                      <button
-                        className={`btn btn-sm ${absenceFilterTab === 'pending' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={(e) => { e.stopPropagation(); setAbsenceFilterTab('pending'); }}
-                        style={{
-                          borderColor: absenceFilterTab === 'pending' ? '#f59e0b' : undefined,
-                          color: absenceFilterTab === 'pending' ? '#fbbf24' : undefined,
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                        }}
-                      >
-                        <IconDot size={8} color="#fbbf24" /> Chờ duyệt ({pendingCount})
-                      </button>
-                      <button
-                        className={`btn btn-sm ${absenceFilterTab === 'approved' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={(e) => { e.stopPropagation(); setAbsenceFilterTab('approved'); }}
-                        style={{
-                          borderColor: absenceFilterTab === 'approved' ? '#10b981' : undefined,
-                          color: absenceFilterTab === 'approved' ? '#34d399' : undefined,
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                        }}
-                      >
-                        <IconDot size={8} color="#10b981" /> Đã duyệt ({approvedCount})
-                      </button>
-                      <button
-                        className={`btn btn-sm ${absenceFilterTab === 'rejected' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={(e) => { e.stopPropagation(); setAbsenceFilterTab('rejected'); }}
-                        style={{
-                          borderColor: absenceFilterTab === 'rejected' ? '#ef4444' : undefined,
-                          color: absenceFilterTab === 'rejected' ? '#f87171' : undefined,
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                        }}
-                      >
-                        <IconDot size={8} color="#ef4444" /> Không chấp nhận ({rejectedCount})
-                      </button>
-                    </div>
-
-                    {/* Requests List */}
-                    {filteredAbsenceRequests.length === 0 ? (
-                      <div style={{ padding: '16px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                        Chưa có đơn báo vắng nào cho buổi tiếp theo ở danh mục đã chọn
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {filteredAbsenceRequests.map(req => (
-                          <div key={req.id} style={{
-                            background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-color)',
-                            borderRadius: 'var(--radius-md)', padding: '12px 14px',
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            flexWrap: 'wrap', gap: 10,
-                          }}>
-                            <div>
-                              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <IconUser size={13} color="var(--accent-primary)" /> {req.member?.full_name || 'Thành viên'} ({req.member?.member_code || '—'}) {req.member?.class_name ? `• Lớp ${req.member.class_name}` : ''}
-                                
-                                {req.statusKey === 'pending' && (
-                                  <span style={{ background: 'rgba(245,158,11,0.15)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.3)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <IconDot size={7} color="#fbbf24" /> Chờ duyệt
-                                  </span>
-                                )}
-                                {req.statusKey === 'approved' && (
-                                  <span style={{ background: 'rgba(16,185,129,0.15)', color: '#34d399', border: '1px solid rgba(16,185,129,0.3)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <IconDot size={7} color="#34d399" /> Đã duyệt (Vắng có phép)
-                                  </span>
-                                )}
-                                {req.statusKey === 'rejected' && (
-                                  <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <IconDot size={7} color="#f87171" /> Không chấp nhận (Vắng không phép)
-                                  </span>
-                                )}
-                              </div>
-
-                              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <IconPin size={12} /> Buổi: <strong>{req.session?.title}</strong> ({req.session?.session_date ? new Date(req.session.session_date).toLocaleDateString('vi-VN') : '—'})
-                              </div>
-                              <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 2, fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <IconMessageSquare size={12} /> Lý do: {req.reason}
-                              </div>
-                            </div>
-
-                            {/* Action buttons (Admin only) */}
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                              {!effectiveIsGuest && (
-                                <>
-                                  {req.statusKey === 'pending' && (
-                                    <>
-                                      <button
-                                        className="btn btn-sm"
-                                        style={{ background: '#10b981', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                                        onClick={async (e) => {
-                                          e.stopPropagation();
-                                          await reviewAbsenceRequest({ recordId: req.id, statusKey: 'excused' });
-                                        }}
-                                      >
-                                        <IconCheck size={12} /> Duyệt
-                                      </button>
-                                      <button
-                                        className="btn btn-sm"
-                                        style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                                        onClick={async (e) => {
-                                          e.stopPropagation();
-                                          await reviewAbsenceRequest({ recordId: req.id, statusKey: 'unexcused' });
-                                        }}
-                                      >
-                                        <IconX size={12} /> Từ Chối
-                                      </button>
-                                    </>
-                                  )}
-
-                                  <button
-                                    className="btn btn-sm"
-                                    style={{
-                                      background: 'rgba(239,68,68,0.12)', color: '#ef4444',
-                                      border: '1px solid rgba(239,68,68,0.3)', padding: '5px 10px',
-                                      fontSize: 11, fontWeight: 700, borderRadius: 6, cursor: 'pointer',
-                                      display: 'inline-flex', alignItems: 'center', gap: 4,
-                                    }}
-                                    onClick={async (e) => {
-                                      e.stopPropagation();
-                                      if (window.confirm(`Xác nhận GỠ PHÉP / XÓA đơn xin vắng của "${req.member?.full_name || 'thành viên'}"?`)) {
-                                        await revokeAbsence({ recordId: req.id });
-                                      }
-                                    }}
-                                    title="Admin gỡ phép / Hủy đơn báo vắng này"
-                                  >
-                                    <IconTrash size={12} /> Gỡ Phép
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Search Toolbar */}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
-              id="search-public-club-members"
-              className="form-input"
-              placeholder="Tìm thành viên theo tên, lớp..."
-              value={memberSearch}
-              onChange={e => setMemberSearch(e.target.value)}
-              style={{ maxWidth: 340 }}
-            />
-            <button
-              id="btn-public-absence-request"
-              className="btn btn-sm"
-              onClick={() => setShowAbsenceModal(true)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                border: 'none', boxShadow: '0 4px 12px rgba(245,158,11,0.3)',
-                color: '#fff', fontWeight: 700, padding: '8px 16px', borderRadius: 'var(--radius-md)',
-                cursor: 'pointer',
-              }}
-            >
-              <IconFileText size={15} /> Báo Vắng Sinh Hoạt
-            </button>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)', marginLeft: 'auto' }}>
-              Tổng số thành viên CLB: <strong>{safeClubMembers.length}</strong>
-            </span>
-          </div>
-
-          {/* Club members list */}
-          {filteredMembers.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-state-icon" style={{ opacity: 0.5 }}><IconUsers size={40} color="var(--accent-primary)" /></div>
-              <div className="empty-state-title">Chưa có dữ liệu thành viên CLB</div>
-              <div className="empty-state-desc">Danh sách thành viên sẽ hiển thị khi quản trị viên cập nhật</div>
-            </div>
-          ) : (
-            <div className="public-member-list">
-              {filteredMembers.map((m, i) => {
-                const isTeacher = isTeacherMember(m);
-                const score = isTeacher ? null : calculateMemberDiligenceScore(m, safeClubSessions, allAttendanceRecords);
-                const scoreBg = score < 0 ? 'rgba(239,68,68,0.15)' : score < 5 ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)';
-                const scoreColor = score < 0 ? '#ef4444' : score < 5 ? '#f59e0b' : '#10b981';
-                const scoreBorder = score < 0 ? 'rgba(239,68,68,0.4)' : score < 5 ? 'rgba(245,158,11,0.3)' : 'rgba(16,185,129,0.3)';
-
-                return (
-                  <div key={m.id} className="public-member-row">
-                    <div className="public-member-avatar">
-                      {m.full_name.split(' ').pop().charAt(0)}
-                    </div>
-                    <div className="public-member-info">
-                      <div className="public-member-name">{m.full_name}</div>
-                      {m.class_name && (
-                        <span className="public-member-class">
-                          <IconSchool size={11} color="var(--accent-primary)" /> {m.class_name}
-                        </span>
-                      )}
-                    </div>
-
-                    {isTeacher ? (
-                      <span style={{
-                        background: 'rgba(59,130,246,0.15)', color: '#60a5fa',
-                        border: '1px solid rgba(59,130,246,0.3)',
-                        padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 700,
-                        display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto', marginRight: 10,
-                      }}>
-                        <IconSchool size={14} /> Giáo Viên
-                      </span>
-                    ) : (
-                      <span style={{
-                        background: scoreBg, color: scoreColor,
-                        border: `1px solid ${scoreBorder}`,
-                        padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 800,
-                        display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto', marginRight: 10,
-                      }}>
-                        <IconStar size={13} /> {score > 0 ? `+${score}` : score}đ
-                      </span>
-                    )}
-
-                    <button
-                      id={`btn-public-get-qr-${m.id}`}
-                      className="btn btn-primary btn-sm public-member-qr-btn"
-                      onClick={() => setQrMember(m)}
-                      title="Bấm để lấy mã QR điểm danh cá nhân"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <IconQrCode size={14} /> Lấy Mã QR
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+      {(isBasicMode || activeSubTab === 'club' || safeEvents.length === 0) && (
+        <NitekClubLanding
+          members={safeClubMembers}
+          sessions={safeClubSessions}
+          allAttendanceRecords={allAttendanceRecords}
+          nextSession={nextSession}
+          getSessionDisplayStatus={getSessionDisplayStatus}
+          calculateMemberDiligenceScore={calculateMemberDiligenceScore}
+          isTeacherMember={isTeacherMember}
+          effectiveIsGuest={effectiveIsGuest}
+          isAdminOrReception={isAdmin || isReception}
+          onOpenModeSettings={() => setShowSettingsModal(true)}
+          onSelectQrMember={(member) => setQrMember(member)}
+          onOpenAbsenceModal={() => setShowAbsenceModal(true)}
+          onReviewAbsence={reviewAbsenceRequest}
+          onRevokeAbsence={revokeAbsence}
+          hasActiveEvents={!isBasicMode && safeEvents.length > 0}
+          onSwitchToEvents={() => setActiveSubTab('event')}
+        />
       )}
 
       {/* QR Code Modal for Public View */}
