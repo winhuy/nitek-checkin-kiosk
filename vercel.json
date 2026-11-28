@@ -67,7 +67,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|models/|ort/|logo\\.jpg|logo\\.png|favicon\\.svg|icons\\.svg).*)",
+      "source": "/((?!api/|assets/|models/|ort/|logo\\.jpg|logo\\.png|favicon\\.svg|icons\\.svg).*)",
       "destination": "/index.html"
     }
   ]

@@ -7,6 +7,7 @@ import EventManagerModal from './EventManagerModal';
 import EventStoryModal from './EventStoryModal';
 import DefaultViewSettingsModal from './DefaultViewSettingsModal';
 import {
+  IconAward,
   IconDashboard,
   IconCalendar,
   IconUsers,
@@ -15,7 +16,7 @@ import {
   IconSettings,
 } from './common/CustomIcons';
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ onOpenCertificates }) {
   const { selectedEvent } = useEvents();
   const { defaultLandingView } = useSettings();
   const [tab, setTab] = useState('list'); // 'list' | 'add'
@@ -74,6 +75,17 @@ export default function AdminDashboard() {
           >
             <IconCalendar size={16} /> Quản lý sự kiện
           </button>
+
+          {onOpenCertificates && (
+            <button
+              id="btn-manage-certs-dashboard"
+              className="btn btn-secondary"
+              onClick={onOpenCertificates}
+              style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+            >
+              <IconAward size={16} color="var(--accent-primary)" /> Quản lý Chứng nhận
+            </button>
+          )}
 
           <button
             id="btn-default-view-dashboard"

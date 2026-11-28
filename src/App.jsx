@@ -20,6 +20,7 @@ const EventManagerModal = lazy(() => import('./components/EventManagerModal'));
 const DefaultViewSettingsModal = lazy(() => import('./components/DefaultViewSettingsModal'));
 const ClubDashboard = lazy(() => import('./components/club/ClubDashboard'));
 const KioskScanner = lazy(() => import('./components/kiosk/KioskScanner'));
+const CertificateManager = lazy(() => import('./components/certificates/CertificateManager'));
 
 function TabLoadingFallback() {
   return (
@@ -32,6 +33,7 @@ import {
   IconGlobe,
   IconScanner,
   IconUsers,
+  IconAward,
   IconDashboard,
   IconKey,
   IconShield,
@@ -221,10 +223,11 @@ function AppShell() {
 
   // Available tabs based on role and active Web Mode (Basic = CLB only; Event = full modules)
   const tabs = [
-    { id: 'public',    label: 'Trang Công Khai',  icon: IconGlobe, always: true },
-    { id: 'scanner',   label: 'Soát Vé Event',    icon: IconScanner, show: isReception && !isBasicMode },
-    { id: 'club',      label: 'CLB Điểm Danh',    icon: IconUsers, show: isReception },
-    { id: 'admin',     label: 'Quản Lý',          icon: IconDashboard, show: isAdmin && !isBasicMode },
+    { id: 'public',       label: 'Trang Công Khai',  icon: IconGlobe, always: true },
+    { id: 'scanner',      label: 'Soát Vé Event',    icon: IconScanner, show: isReception && !isBasicMode },
+    { id: 'club',         label: 'CLB Điểm Danh',    icon: IconUsers, show: isReception },
+    { id: 'certificates', label: 'Chứng Nhận',       icon: IconAward, show: isAdmin },
+    { id: 'admin',        label: 'Quản Lý',          icon: IconDashboard, show: isAdmin && !isBasicMode },
   ].filter(t => t.always || t.show);
 
   // Reset tab if no longer accessible
@@ -353,11 +356,11 @@ function AppShell() {
         {/* Main app content */}
         {!(showLogin && isGuest) && (
           <ComponentErrorBoundary name="Chính">
-            {/* Stats row: Club attendance stats in CLB tab; Event stats only in Event mode */}
+            {/* Stats row: Club attendance stats in CLB tab; Event stats only in Event mode (hidden on Certificates tab) */}
             {!isGuest && (
               validTab === 'club'
                 ? <ClubStatsWidget />
-                : !isBasicMode
+                : !isBasicMode && validTab !== 'certificates'
                   ? <StatsWidget />
                   : null
             )}
@@ -381,10 +384,17 @@ function AppShell() {
               </Suspense>
             )}
 
+            {/* Certificate Manager: admin only (available in both Basic and Event modes) */}
+            {isAdmin && validTab === 'certificates' && (
+              <Suspense fallback={<TabLoadingFallback />}>
+                <CertificateManager />
+              </Suspense>
+            )}
+
             {/* Admin dashboard (Event Mode only) */}
             {isAdmin && !isBasicMode && validTab === 'admin' && (
               <Suspense fallback={<TabLoadingFallback />}>
-                <AdminDashboard />
+                <AdminDashboard onOpenCertificates={() => setActiveTab('certificates')} />
               </Suspense>
             )}
           </ComponentErrorBoundary>

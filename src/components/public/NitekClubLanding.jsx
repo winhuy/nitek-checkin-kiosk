@@ -1,7 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { QRCodeSVG } from 'qrcode.react';
 import logoImg from '../../assets/logo.jpg';
-import { searchCertificates } from '../../lib/certificateClient';
+import {
+  buildCertificateVerifyUrl,
+  fetchPublicCertificateStats,
+  searchCertificates,
+} from '../../lib/certificateClient';
 import { copyToClipboard } from '../../lib/clipboard';
 import {
   IconArrowUpRight,
@@ -19,8 +25,8 @@ import {
   IconFileText,
   IconGithub,
   IconLayers3D,
-  IconMail,
   IconMapPin,
+  IconMail,
   IconMessageSquare,
   IconPin,
   IconQrCode,
@@ -40,6 +46,15 @@ import '../../styles/nitek-landing.css';
 const FANPAGE_URL = 'https://www.facebook.com/profile.php?id=61587560369032';
 const CLUB_EMAIL = 'nitekclub@gmail.com';
 const GITHUB_URL = 'https://github.com/winhuy/nitek-checkin-kiosk';
+const EASE_OUT = [0.16, 1, 0.3, 1];
+
+const SECTION_NAV_ITEMS = [
+  { id: 'nitek-pillars', label: 'Lĩnh vực' },
+  { id: 'nitek-projects', label: 'Dự án' },
+  { id: 'nitek-team', label: 'Tổ chức' },
+  { id: 'nitek-certificates', label: 'Chứng nhận', isCert: true },
+  { id: 'nitek-members', label: 'Thành viên', isMembers: true },
+];
 
 const TECHNICAL_PILLARS = [
   {
@@ -49,6 +64,7 @@ const TECHNICAL_PILLARS = [
     description:
       'Lắp ráp và lập trình robot tự hành (VEX IQ Basebot 2.0), ứng dụng cảm biến quang học, cảm biến khoảng cách và thuật toán điều khiển.',
     tags: ['VEX IQ Basebot 2.0', 'Autonomous Nav', 'Optical & Distance'],
+    labFocus: 'Thiết kế khung truyền động, tối ưu PID và lập trình bài thi tự hành trên sân chuẩn VEX.',
   },
   {
     num: '02',
@@ -57,6 +73,7 @@ const TECHNICAL_PILLARS = [
     description:
       'Nghiên cứu, thiết kế mạch và lập trình vi điều khiển (ESP32, Arduino) cho các hệ thống tự động hóa thông minh.',
     tags: ['ESP32 / Arduino', 'Sensor Telemetry', 'Embedded C++'],
+    labFocus: 'Thu thập dữ liệu cảm biến thời gian thực, cảnh báo sự cố GSM và điều khiển thiết bị phòng học.',
   },
   {
     num: '03',
@@ -65,6 +82,7 @@ const TECHNICAL_PILLARS = [
     description:
       'Thiết kế mô hình 3D, in 3D đa màu, cắt/khắc Laser và gia công CNC để hoàn thiện phần cứng sản phẩm.',
     tags: ['3D CAD', 'Multi-Color 3D Print', 'Laser & CNC'],
+    labFocus: 'Từ bản vẽ CAD đến vỏ mạch, linh kiện cơ khí chính xác và sản phẩm lưu niệm khắc gỗ tại Phòng STEM.',
   },
 ];
 
@@ -139,100 +157,148 @@ const DEPARTMENTS = [
   },
 ];
 
+function AnimatedCounter({ value = 0, minDigits = 2 }) {
+  const prefersReduced = useReducedMotion();
+  const [display, setDisplay] = useState(value);
+
+  useEffect(() => {
+    const target = Number(value) || 0;
+    if (prefersReduced || target <= 0) {
+      setDisplay(target);
+      return undefined;
+    }
+    const duration = 680;
+    const startTime = performance.now();
+    let frameId = 0;
+
+    const step = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(target * eased));
+      if (progress < 1) {
+        frameId = requestAnimationFrame(step);
+      }
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [value, prefersReduced]);
+
+  return String(display).padStart(minDigits, '0');
+}
+
+function handleSurfacePointerMove(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+}
+
 function JoinClubModal({ isOpen, onClose }) {
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      className="modal-overlay"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10000,
-        background: 'rgba(2, 6, 23, 0.82)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          maxWidth: 500,
-          width: '100%',
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-color)',
-          borderRadius: 16,
-          padding: 26,
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent-primary)' }}>
-              CLB ROBOTICS & IOT • THPT NGUYỄN HUỆ
-            </div>
-            <h3 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 800, color: 'var(--text-primary)' }}>
-              Đăng Ký Tham Gia CLB NITEK
-            </h3>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onClose}
-            aria-label="Đóng thông tin đăng ký"
-            style={{ width: 34, height: 34, padding: 0, borderRadius: '50%' }}
-          >
-            <IconX size={16} />
-          </button>
-        </div>
-
-        <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--text-secondary)', marginBottom: 16 }}>
-          NITEK đón nhận học sinh yêu thích Robotics, lập trình vi điều khiển (ESP32/Arduino), in 3D và truyền thông công nghệ. Theo dõi lịch tuyển thành viên và nhắn tin trực tiếp qua Fanpage chính thức của CLB.
-        </p>
-
-        <div
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="modal-overlay"
+          onClick={onClose}
           style={{
-            border: '1px solid var(--border-color)',
-            borderRadius: 12,
-            padding: 14,
-            background: 'var(--bg-secondary)',
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'rgba(2, 6, 23, 0.78)',
+            backdropFilter: 'blur(8px)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            fontSize: 13,
-            marginBottom: 18,
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
-            <IconMapPin size={15} color="var(--accent-primary)" />
-            <span>Phòng STEM — Trường THPT Nguyễn Huệ, TP. Huế</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
-            <IconMail size={15} color="var(--accent-primary)" />
-            <span>{CLUB_EMAIL}</span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <a
-            href={FANPAGE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary"
-            style={{ flex: 1, minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: 500,
+              width: '100%',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 16,
+              padding: 26,
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+            }}
           >
-            <IconFacebook size={16} /> Mở Fanpage Facebook NITEK <IconArrowUpRight size={15} />
-          </a>
-          <button type="button" className="btn btn-secondary" onClick={onClose} style={{ minHeight: 44 }}>
-            Đóng
-          </button>
-        </div>
-      </div>
-    </div>,
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent-primary)' }}>
+                  CLB ROBOTICS &amp; IOT • THPT NGUYỄN HUỆ
+                </div>
+                <h3 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 800, color: 'var(--text-primary)' }}>
+                  Đăng Ký Tham Gia CLB NITEK
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onClose}
+                aria-label="Đóng thông tin đăng ký"
+                style={{ width: 34, height: 34, padding: 0, borderRadius: '50%' }}
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--text-secondary)', marginBottom: 16 }}>
+              NITEK đón nhận học sinh yêu thích Robotics, lập trình vi điều khiển (ESP32/Arduino), in 3D và truyền thông công nghệ. Theo dõi lịch tuyển thành viên và nhắn tin trực tiếp qua Fanpage chính thức của CLB.
+            </p>
+
+            <div
+              style={{
+                border: '1px solid var(--border-color)',
+                borderRadius: 12,
+                padding: 14,
+                background: 'var(--bg-secondary)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                fontSize: 13,
+                marginBottom: 18,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
+                <IconMapPin size={15} color="var(--accent-primary)" />
+                <span>Phòng STEM — Trường THPT Nguyễn Huệ, TP. Huế</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
+                <IconMail size={15} color="var(--accent-primary)" />
+                <span>{CLUB_EMAIL}</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <a
+                href={FANPAGE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+                style={{ flex: 1, minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}
+              >
+                <IconFacebook size={16} /> Mở Fanpage Facebook NITEK <IconArrowUpRight size={15} />
+              </a>
+              <button type="button" className="btn btn-secondary" onClick={onClose} style={{ minHeight: 44 }}>
+                Đóng
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 }
@@ -255,7 +321,11 @@ export default function NitekClubLanding({
   hasActiveEvents = false,
   onSwitchToEvents,
 }) {
+  const prefersReduced = useReducedMotion();
   const [showJoinModal, setShowJoinModal] = useState(false);
+  const [activeNavSection, setActiveNavSection] = useState('nitek-pillars');
+  const [activePillarIndex, setActivePillarIndex] = useState(0);
+  const [certStats, setCertStats] = useState({ totalCount: 0, validCount: 0 });
 
   // Certificate Search States
   const certInputRef = useRef(null);
@@ -265,16 +335,27 @@ export default function NitekClubLanding({
   const [certError, setCertError] = useState(null);
   const [certResults, setCertResults] = useState([]);
   const [copiedCertCode, setCopiedCertCode] = useState(null);
+  const [copiedCertLink, setCopiedCertLink] = useState(null);
 
   // Member Roster & Absence States
   const [memberSearch, setMemberSearch] = useState('');
   const [absenceFilterTab, setAbsenceFilterTab] = useState('all');
   const [isAbsenceSectionOpen, setIsAbsenceSectionOpen] = useState(false);
 
+  const revealMotion = prefersReduced
+    ? {}
+    : {
+        initial: { opacity: 0, y: 18 },
+        whileInView: { opacity: 1, y: 0 },
+        viewport: { once: true, amount: 0.14 },
+        transition: { duration: 0.52, ease: EASE_OUT },
+      };
+
   const scrollToSection = (sectionId, focusCert = false) => {
+    setActiveNavSection(sectionId);
     const el = document.getElementById(sectionId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
     }
     if (focusCert) {
       setTimeout(() => certInputRef.current?.focus(), 320);
@@ -302,6 +383,59 @@ export default function NitekClubLanding({
       setCertResults(results || []);
     }
   };
+
+  // Load live certificate counter + support deep-link ?cert=CODE
+  useEffect(() => {
+    let active = true;
+    fetchPublicCertificateStats().then((stats) => {
+      if (active) setCertStats(stats);
+    });
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const deepCert = (params.get('cert') || '').trim();
+      if (deepCert) {
+        setCertQuery(deepCert);
+        handleCertSearch(deepCert);
+        setTimeout(() => {
+          document.getElementById('nitek-certificates')?.scrollIntoView({
+            behavior: prefersReduced ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }, 280);
+      }
+    } catch {
+      // ignore invalid URL search
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Track visible section in floating anchor rail
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const sectionIds = SECTION_NAV_ITEMS.map((item) => item.id);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target?.id) {
+          setActiveNavSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-25% 0px -55% 0px', threshold: [0.1, 0.35] }
+    );
+
+    sectionIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   const filteredMembers = (members || []).filter((m) => {
     const q = memberSearch.toLowerCase();
@@ -349,26 +483,38 @@ export default function NitekClubLanding({
     absenceFilterTab === 'all' ? true : r.statusKey === absenceFilterTab
   );
 
+  const selectedPillar = TECHNICAL_PILLARS[activePillarIndex] || TECHNICAL_PILLARS[0];
+
   return (
     <div className="nitek-landing">
-      {/* Quick Navigation Bar */}
+      {/* Sticky Minimal Pill Navigation Rail */}
       <nav className="nitek-anchor-bar" aria-label="Điều hướng trang CLB NITEK">
         <div className="nitek-anchor-links">
-          <button type="button" className="nitek-anchor-btn" onClick={() => scrollToSection('nitek-pillars')}>
-            Lĩnh vực
-          </button>
-          <button type="button" className="nitek-anchor-btn" onClick={() => scrollToSection('nitek-projects')}>
-            Dự án
-          </button>
-          <button type="button" className="nitek-anchor-btn" onClick={() => scrollToSection('nitek-team')}>
-            Tổ chức
-          </button>
-          <button type="button" className="nitek-anchor-btn" onClick={() => scrollToSection('nitek-certificates', true)}>
-            <IconAward size={14} color="var(--accent-primary)" /> Chứng nhận
-          </button>
-          <button type="button" className="nitek-anchor-btn" onClick={() => scrollToSection('nitek-members')}>
-            <IconUsers size={14} /> Thành viên ({members.length})
-          </button>
+          {SECTION_NAV_ITEMS.map((item) => {
+            const isActive = activeNavSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nitek-anchor-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => scrollToSection(item.id, Boolean(item.isCert))}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="nitek-active-nav"
+                    className="nitek-anchor-pill"
+                    transition={{ duration: 0.25, ease: EASE_OUT }}
+                  />
+                )}
+                {item.isCert && <IconAward size={14} color="var(--accent-primary)" />}
+                {item.isMembers && <IconUsers size={14} />}
+                <span>
+                  {item.label}
+                  {item.isMembers ? ` (${members.length})` : ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -379,7 +525,7 @@ export default function NitekClubLanding({
               onClick={onSwitchToEvents}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
             >
-              Cổng Sự Kiện & Check-in <IconArrowUpRight size={13} />
+              Cổng Sự Kiện &amp; Check-in <IconArrowUpRight size={13} />
             </button>
           )}
           {isAdminOrReception && onOpenModeSettings && (
@@ -397,23 +543,59 @@ export default function NitekClubLanding({
       </nav>
 
       {/* 1. HERO SECTION */}
-      <section className="nitek-hero" aria-labelledby="nitek-hero-heading">
+      <motion.section
+        className="nitek-hero"
+        aria-labelledby="nitek-hero-heading"
+        initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: EASE_OUT }}
+      >
         <div className="nitek-hero-grid">
           <div>
-            <div className="nitek-hero-badge">
+            <motion.div
+              className="nitek-hero-badge"
+              initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.05, ease: EASE_OUT }}
+            >
               <span className="nitek-hero-dot" aria-hidden="true" />
               CLB ROBOTICS &amp; IOT • THPT NGUYỄN HUỆ
-            </div>
+            </motion.div>
 
-            <h1 id="nitek-hero-heading" className="nitek-hero-title">
+            <motion.h1
+              id="nitek-hero-heading"
+              className="nitek-hero-title"
+              initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.12, ease: EASE_OUT }}
+            >
               NITEK
-            </h1>
-            <p className="nitek-hero-slogan">“Nơi những đam mê công nghệ được đánh thức”</p>
-            <p className="nitek-hero-desc">
-              Không gian học thuật và thực hành kỹ thuật dành cho học sinh yêu thích lập trình, Robotics, Internet vạn vật (IoT) và chế tạo số — nơi biến ý tưởng trên giấy thành sản phẩm công nghệ thực tế.
-            </p>
+            </motion.h1>
 
-            <div className="nitek-cta-row">
+            <motion.p
+              className="nitek-hero-slogan"
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.18, ease: EASE_OUT }}
+            >
+              “Nơi những đam mê công nghệ được đánh thức”
+            </motion.p>
+
+            <motion.p
+              className="nitek-hero-desc"
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.24, ease: EASE_OUT }}
+            >
+              Không gian học thuật và thực hành kỹ thuật dành cho học sinh yêu thích lập trình, Robotics, Internet vạn vật (IoT) và chế tạo số — nơi biến ý tưởng trên giấy thành sản phẩm công nghệ thực tế.
+            </motion.p>
+
+            <motion.div
+              className="nitek-cta-row"
+              initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.3, ease: EASE_OUT }}
+            >
               <button
                 id="btn-hero-join-nitek"
                 type="button"
@@ -428,7 +610,7 @@ export default function NitekClubLanding({
                 className="nitek-btn-outline"
                 onClick={() => scrollToSection('nitek-projects')}
               >
-                Khám phá dự án
+                Khám phá dự án <IconArrowUpRight size={15} />
               </button>
               <button
                 id="btn-hero-verify-cert"
@@ -438,19 +620,25 @@ export default function NitekClubLanding({
               >
                 <IconAward size={16} /> Tra cứu chứng nhận
               </button>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Technical Spec Sheet Panel (Right Column) */}
-          <aside className="nitek-spec-panel" aria-label="Thông số CLB NITEK">
+          {/* Right Minimalist Studio Card */}
+          <motion.aside
+            className="nitek-spec-panel"
+            aria-label="Thông số CLB NITEK"
+            initial={prefersReduced ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.56, delay: 0.16, ease: EASE_OUT }}
+          >
             <div className="nitek-spec-header">
               <div className="nitek-spec-brand">
                 <img src={logoImg} alt="Logo NITEK Robotics & IoT" className="nitek-spec-logo" />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--nitek-ink-strong)' }}>
                     NITEK STEM LAB
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--nitek-ink-muted)' }}>
                     Phòng STEM • TP. Huế
                   </div>
                 </div>
@@ -460,43 +648,50 @@ export default function NitekClubLanding({
 
             <div className="nitek-spec-metrics">
               <div className="nitek-spec-cell">
-                <div className="nitek-spec-num">{members.length || 20}</div>
+                <div className="nitek-spec-num">
+                  <AnimatedCounter value={members.length || 20} />
+                </div>
                 <div className="nitek-spec-label">Thành viên CLB</div>
+              </div>
+              <div className="nitek-spec-cell">
+                <div className="nitek-spec-num">
+                  <AnimatedCounter value={certStats.validCount || 30} />
+                </div>
+                <div className="nitek-spec-label">Chứng nhận số</div>
               </div>
               <div className="nitek-spec-cell">
                 <div className="nitek-spec-num">03</div>
                 <div className="nitek-spec-label">Trụ cột công nghệ</div>
               </div>
-              <div className="nitek-spec-cell">
-                <div className="nitek-spec-num">03</div>
-                <div className="nitek-spec-label">Ban chuyên trách</div>
-              </div>
             </div>
 
             <div className="nitek-spec-live">
               <div>
-                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: sessionStatus?.color || 'var(--text-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: sessionStatus?.color || 'var(--nitek-ink-muted)' }}>
                   {sessionStatus?.label || 'SINH HOẠT CLB'}
                 </div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', marginTop: 2 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--nitek-ink-strong)', marginTop: 2 }}>
                   {nextSession ? nextSession.title : 'Cập nhật lịch sinh hoạt định kỳ'}
                 </div>
               </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="nitek-spec-qr-btn"
                 onClick={() => scrollToSection('nitek-members')}
-                style={{ fontSize: 12, minHeight: 36 }}
               >
                 Lấy mã QR <IconQrCode size={13} />
               </button>
             </div>
-          </aside>
+          </motion.aside>
         </div>
-      </section>
+      </motion.section>
 
-      {/* 2. MISSION & 3 PILLARS */}
-      <section id="nitek-pillars" aria-labelledby="nitek-pillars-heading">
+      {/* 2. MISSION & 3 INTERACTIVE TECHNICAL PILLARS */}
+      <motion.section
+        id="nitek-pillars"
+        aria-labelledby="nitek-pillars-heading"
+        {...revealMotion}
+      >
         <div className="nitek-section-head">
           <div>
             <div className="nitek-section-index">01 // SỨ MỆNH &amp; LĨNH VỰC TRỌNG TÂM</div>
@@ -514,10 +709,18 @@ export default function NitekClubLanding({
         </blockquote>
 
         <div className="nitek-pillars-grid">
-          {TECHNICAL_PILLARS.map((pillar) => {
+          {TECHNICAL_PILLARS.map((pillar, idx) => {
             const IconComp = pillar.icon;
+            const isActive = activePillarIndex === idx;
             return (
-              <article key={pillar.num} className="nitek-pillar-col">
+              <button
+                key={pillar.num}
+                type="button"
+                onClick={() => setActivePillarIndex(idx)}
+                onMouseEnter={() => setActivePillarIndex(idx)}
+                onPointerMove={handleSurfacePointerMove}
+                className={`nitek-pillar-col nitek-spotlight-surface ${isActive ? 'is-active' : ''}`}
+              >
                 <div className="nitek-pillar-top">
                   <div className="nitek-pillar-icon">
                     <IconComp size={20} />
@@ -533,14 +736,45 @@ export default function NitekClubLanding({
                     </span>
                   ))}
                 </div>
-              </article>
+              </button>
             );
           })}
         </div>
-      </section>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={selectedPillar.num}
+            initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
+            className="nitek-pillar-drawer"
+          >
+            <div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: 'var(--nitek-cobalt)', marginBottom: 4 }}>
+                LAB WORKFLOW // {selectedPillar.num} — {selectedPillar.title.toUpperCase()}
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--nitek-ink-strong)', lineHeight: 1.55 }}>
+                {selectedPillar.labFocus}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="nitek-spec-qr-btn"
+              onClick={() => setShowJoinModal(true)}
+            >
+              Tìm hiểu &amp; tham gia <IconArrowUpRight size={13} />
+            </button>
+          </motion.div>
+        </AnimatePresence>
+      </motion.section>
 
       {/* 3. FEATURED PROJECTS & MILESTONES */}
-      <section id="nitek-projects" aria-labelledby="nitek-projects-heading">
+      <motion.section
+        id="nitek-projects"
+        aria-labelledby="nitek-projects-heading"
+        {...revealMotion}
+      >
         <div className="nitek-section-head">
           <div>
             <div className="nitek-section-index">02 // DỰ ÁN &amp; DẤU ẤN NỔI BẬT</div>
@@ -557,7 +791,8 @@ export default function NitekClubLanding({
           {FEATURED_PROJECTS.map((proj) => (
             <article
               key={proj.title}
-              className={`nitek-project-item ${proj.featured ? 'nitek-project-item--featured' : ''}`}
+              onPointerMove={handleSurfacePointerMove}
+              className={`nitek-project-item nitek-spotlight-surface ${proj.featured ? 'nitek-project-item--featured' : ''}`}
             >
               <div>
                 <div className="nitek-project-kicker">{proj.kicker}</div>
@@ -575,10 +810,14 @@ export default function NitekClubLanding({
             </article>
           ))}
         </div>
-      </section>
+      </motion.section>
 
       {/* 4. ORGANIZATION STRUCTURE */}
-      <section id="nitek-team" aria-labelledby="nitek-team-heading">
+      <motion.section
+        id="nitek-team"
+        aria-labelledby="nitek-team-heading"
+        {...revealMotion}
+      >
         <div className="nitek-section-head">
           <div>
             <div className="nitek-section-index">03 // CƠ CẤU TỔ CHỨC</div>
@@ -593,10 +832,14 @@ export default function NitekClubLanding({
 
         <div className="nitek-org-grid">
           {DEPARTMENTS.map((dept) => (
-            <article key={dept.code} className="nitek-org-dept">
+            <article
+              key={dept.code}
+              onPointerMove={handleSurfacePointerMove}
+              className="nitek-org-dept nitek-spotlight-surface"
+            >
               <div className="nitek-org-head">
                 <div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-ink-muted)', marginBottom: 4 }}>
                     {dept.code}
                   </div>
                   <h3 className="nitek-org-name">{dept.name}</h3>
@@ -606,8 +849,8 @@ export default function NitekClubLanding({
                 </span>
               </div>
 
-              <div style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.55 }}>
-                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Thành viên: </span>
+              <div style={{ fontSize: 13.5, color: 'var(--nitek-ink-strong)', lineHeight: 1.55 }}>
+                <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 600 }}>Thành viên: </span>
                 <strong>{dept.membersText}</strong>
               </div>
 
@@ -615,9 +858,9 @@ export default function NitekClubLanding({
                 <div className="nitek-subteam-list">
                   {dept.subteams.map((st) => (
                     <div key={st.name} className="nitek-subteam-row">
-                      <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{st.name}</span>
-                      <span style={{ color: 'var(--text-secondary)', textAlign: 'right' }}>
-                        <strong>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
+                      <span style={{ fontWeight: 700, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
+                      <span style={{ color: 'var(--nitek-ink-muted)', textAlign: 'right' }}>
+                        <strong style={{ color: 'var(--nitek-ink-strong)' }}>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
                       </span>
                     </div>
                   ))}
@@ -625,16 +868,20 @@ export default function NitekClubLanding({
               )}
 
               <div className="nitek-org-mission">
-                <strong style={{ color: 'var(--text-primary)' }}>Nhiệm vụ: </strong>
+                <strong style={{ color: 'var(--nitek-ink-strong)' }}>Nhiệm vụ: </strong>
                 {dept.mission}
               </div>
             </article>
           ))}
         </div>
-      </section>
+      </motion.section>
 
       {/* 5A. CERTIFICATE VERIFICATION PORTAL */}
-      <section id="nitek-certificates" aria-labelledby="nitek-cert-heading">
+      <motion.section
+        id="nitek-certificates"
+        aria-labelledby="nitek-cert-heading"
+        {...revealMotion}
+      >
         <div className="nitek-cert-shell">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
             <div>
@@ -695,96 +942,135 @@ export default function NitekClubLanding({
             </div>
           )}
 
-          {certResults.map((cert) => {
-            const isValid = String(cert.status || 'VALID').toUpperCase() === 'VALID';
-            const docUrl = cert.drive_url || cert.certificate_pdf_url || cert.certificate_image_url;
-            const meta = cert.metadata || {};
-            return (
-              <div key={cert.id} className="nitek-cert-result">
-                <div style={{ flex: 1, minWidth: 240 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: isValid ? 'var(--nitek-emerald-soft)' : 'rgba(239, 68, 68, 0.14)',
-                        color: isValid ? 'var(--nitek-emerald)' : '#f87171',
-                        border: isValid ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)',
-                      }}
-                    >
-                      {isValid ? <IconCheckCircle size={13} /> : <IconShieldAlert size={13} />}
-                      {isValid ? 'CHỨNG NHẬN HỢP LỆ (VALID)' : `TRẠNG THÁI: ${cert.status}`}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={async () => {
-                        await copyToClipboard(cert.certificate_code);
-                        setCopiedCertCode(cert.certificate_code);
-                        setTimeout(() => setCopiedCertCode(null), 1800);
-                      }}
-                      style={{ fontFamily: 'var(--font-mono)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    >
-                      {cert.certificate_code}
-                      {copiedCertCode === cert.certificate_code ? <IconCheck size={12} color="#10b981" /> : <IconCopy size={12} />}
-                    </button>
+          <AnimatePresence>
+            {certResults.map((cert) => {
+              const isValid = String(cert.status || 'VALID').toUpperCase() === 'VALID';
+              const docUrl = cert.drive_url || cert.certificate_pdf_url || cert.certificate_image_url;
+              const verifyUrl = buildCertificateVerifyUrl(cert.certificate_code);
+              const meta = cert.metadata || {};
+              return (
+                <motion.div
+                  key={cert.id}
+                  className="nitek-cert-result"
+                  initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? undefined : { opacity: 0, y: -6 }}
+                  transition={{ duration: 0.28, ease: EASE_OUT }}
+                >
+                  <div style={{ flex: 1, minWidth: 240 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '4px 10px',
+                          borderRadius: 6,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          background: isValid ? 'var(--nitek-emerald-soft)' : 'rgba(239, 68, 68, 0.14)',
+                          color: isValid ? 'var(--nitek-emerald)' : '#f87171',
+                          border: isValid ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)',
+                        }}
+                      >
+                        {isValid ? <IconCheckCircle size={13} /> : <IconShieldAlert size={13} />}
+                        {isValid ? 'CHỨNG NHẬN HỢP LỆ (VALID)' : `TRẠNG THÁI: ${cert.status}`}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          await copyToClipboard(cert.certificate_code);
+                          setCopiedCertCode(cert.certificate_code);
+                          setTimeout(() => setCopiedCertCode(null), 1800);
+                        }}
+                        style={{ fontFamily: 'var(--font-mono)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      >
+                        {cert.certificate_code}
+                        {copiedCertCode === cert.certificate_code ? <IconCheck size={12} color="#10b981" /> : <IconCopy size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          await copyToClipboard(verifyUrl);
+                          setCopiedCertLink(cert.certificate_code);
+                          setTimeout(() => setCopiedCertLink(null), 1800);
+                        }}
+                        style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      >
+                        {copiedCertLink === cert.certificate_code ? (
+                          <>
+                            <IconCheck size={12} color="#10b981" /> Đã copy link
+                          </>
+                        ) : (
+                          <>
+                            <IconCopy size={12} /> Copy link xác thực
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--nitek-ink-strong)' }}>
+                      {cert.recipient_name}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--nitek-cobalt)', marginTop: 4 }}>
+                      {cert.program_name}
+                    </div>
+                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--nitek-ink-muted)', marginTop: 10 }}>
+                      {meta.grade && (
+                        <span>
+                          Xếp loại: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{meta.grade}</strong>
+                        </span>
+                      )}
+                      {cert.issue_date && (
+                        <span>
+                          Ngày cấp: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{new Date(cert.issue_date).toLocaleDateString('vi-VN')}</strong>
+                        </span>
+                      )}
+                      {cert.issuer_name && <span>Đơn vị: {cert.issuer_name}</span>}
+                    </div>
+                    {meta.signed_by && (
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                        Ký xác thực: {meta.signed_by}
+                      </div>
+                    )}
+                    {!isValid && cert.revocation_reason && (
+                      <div style={{ fontSize: 12.5, color: '#ef4444', marginTop: 8, fontWeight: 600 }}>
+                        Lý do thu hồi: {cert.revocation_reason}
+                      </div>
+                    )}
                   </div>
 
-                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
-                    {cert.recipient_name}
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent-primary)', marginTop: 4 }}>
-                    {cert.program_name}
-                  </div>
-                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 10 }}>
-                    {meta.grade && (
-                      <span>
-                        Xếp loại: <strong style={{ color: 'var(--text-primary)' }}>{meta.grade}</strong>
-                      </span>
-                    )}
-                    {cert.issue_date && (
-                      <span>
-                        Ngày cấp: <strong style={{ color: 'var(--text-primary)' }}>{new Date(cert.issue_date).toLocaleDateString('vi-VN')}</strong>
-                      </span>
-                    )}
-                    {cert.issuer_name && <span>Đơn vị: {cert.issuer_name}</span>}
-                  </div>
-                  {meta.signed_by && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                      Ký xác thực: {meta.signed_by}
+                  <div className="nitek-cert-qr-box">
+                    <div className="nitek-cert-qr-frame" title="Quét QR để mở trang xác thực chứng nhận này">
+                      <QRCodeSVG value={verifyUrl} size={84} level="M" />
                     </div>
-                  )}
-                  {!isValid && cert.revocation_reason && (
-                    <div style={{ fontSize: 12, color: '#f87171', marginTop: 6 }}>
-                      Lý do thu hồi: {cert.revocation_reason}
-                    </div>
-                  )}
-                </div>
-
-                {docUrl && (
-                  <a
-                    href={docUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="nitek-btn-primary"
-                    style={{ textDecoration: 'none', minHeight: 42, fontSize: 13 }}
-                  >
-                    Xem chứng nhận gốc <IconArrowUpRight size={15} />
-                  </a>
-                )}
-              </div>
-            );
-          })}
+                    {docUrl && (
+                      <a
+                        href={docUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="nitek-btn-primary"
+                        style={{ textDecoration: 'none', minHeight: 40, padding: '8px 14px', fontSize: 13 }}
+                      >
+                        Xem chứng nhận gốc <IconArrowUpRight size={15} />
+                      </a>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
-      </section>
+      </motion.section>
 
       {/* 5B. CLUB LIVE SCHEDULE, ABSENCE REQUESTS & MEMBER DIRECTORY */}
-      <section id="nitek-members" aria-labelledby="nitek-members-heading">
+      <motion.section
+        id="nitek-members"
+        aria-labelledby="nitek-members-heading"
+        {...revealMotion}
+      >
         <div className="nitek-section-head">
           <div>
             <div className="nitek-section-index">05 // CỔNG SINH HOẠT &amp; THÀNH VIÊN CLB</div>
@@ -891,111 +1177,121 @@ export default function NitekClubLanding({
             </button>
           </div>
 
-          {isAbsenceSectionOpen && (
-            <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-                {[
-                  { id: 'all', label: `Tất cả (${allAbsenceRequests.length})` },
-                  { id: 'pending', label: `Chờ duyệt (${pendingCount})` },
-                  { id: 'approved', label: `Đã duyệt (${approvedCount})` },
-                  { id: 'rejected', label: `Không chấp nhận (${rejectedCount})` },
-                ].map((tabItem) => (
-                  <button
-                    key={tabItem.id}
-                    type="button"
-                    className={`btn btn-sm ${absenceFilterTab === tabItem.id ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAbsenceFilterTab(tabItem.id);
-                    }}
-                  >
-                    {tabItem.label}
-                  </button>
-                ))}
-              </div>
+          <AnimatePresence initial={false}>
+            {isAbsenceSectionOpen && (
+              <motion.div
+                initial={prefersReduced ? false : { opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={prefersReduced ? undefined : { opacity: 0, height: 0 }}
+                transition={{ duration: 0.24, ease: EASE_OUT }}
+                style={{ overflow: 'hidden' }}
+              >
+                <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: `Tất cả (${allAbsenceRequests.length})` },
+                      { id: 'pending', label: `Chờ duyệt (${pendingCount})` },
+                      { id: 'approved', label: `Đã duyệt (${approvedCount})` },
+                      { id: 'rejected', label: `Không chấp nhận (${rejectedCount})` },
+                    ].map((tabItem) => (
+                      <button
+                        key={tabItem.id}
+                        type="button"
+                        className={`btn btn-sm ${absenceFilterTab === tabItem.id ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAbsenceFilterTab(tabItem.id);
+                        }}
+                      >
+                        {tabItem.label}
+                      </button>
+                    ))}
+                  </div>
 
-              {filteredAbsenceRequests.length === 0 ? (
-                <div style={{ padding: '16px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                  Chưa có đơn báo vắng nào cho buổi tiếp theo ở danh mục đã chọn
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {filteredAbsenceRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      style={{
-                        background: 'var(--nitek-surface-alt)',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: 'var(--radius-md)',
-                        padding: '12px 14px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 10,
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <IconUser size={13} color="var(--accent-primary)" /> {req.member?.full_name || 'Thành viên'} ({req.member?.member_code || '—'})
-                          {req.statusKey === 'pending' && <span style={{ color: '#fbbf24', fontSize: 11 }}>• Chờ duyệt</span>}
-                          {req.statusKey === 'approved' && <span style={{ color: '#34d399', fontSize: 11 }}>• Đã duyệt</span>}
-                          {req.statusKey === 'rejected' && <span style={{ color: '#f87171', fontSize: 11 }}>• Không chấp nhận</span>}
-                        </div>
-                        <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <IconMessageSquare size={12} /> Lý do: {req.reason}
-                        </div>
-                      </div>
-
-                      {!effectiveIsGuest && (
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                          {req.statusKey === 'pending' && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                style={{ background: '#10b981', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onReviewAbsence?.({ recordId: req.id, statusKey: 'excused' });
-                                }}
-                              >
-                                <IconCheck size={12} /> Duyệt
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onReviewAbsence?.({ recordId: req.id, statusKey: 'unexcused' });
-                                }}
-                              >
-                                <IconX size={12} /> Từ Chối
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ background: 'rgba(239,68,68,0.12)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (window.confirm(`Xác nhận GỠ PHÉP / XÓA đơn xin vắng của "${req.member?.full_name || 'thành viên'}"?`)) {
-                                onRevokeAbsence?.({ recordId: req.id });
-                              }
-                            }}
-                          >
-                            <IconTrash size={12} /> Gỡ Phép
-                          </button>
-                        </div>
-                      )}
+                  {filteredAbsenceRequests.length === 0 ? (
+                    <div style={{ padding: '16px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+                      Chưa có đơn báo vắng nào cho buổi tiếp theo ở danh mục đã chọn
                     </div>
-                  ))}
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {filteredAbsenceRequests.map((req) => (
+                        <div
+                          key={req.id}
+                          style={{
+                            background: 'var(--nitek-surface-alt)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: 'var(--radius-md)',
+                            padding: '12px 14px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: 10,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <IconUser size={13} color="var(--accent-primary)" /> {req.member?.full_name || 'Thành viên'} ({req.member?.member_code || '—'})
+                              {req.statusKey === 'pending' && <span style={{ color: '#fbbf24', fontSize: 11 }}>• Chờ duyệt</span>}
+                              {req.statusKey === 'approved' && <span style={{ color: '#34d399', fontSize: 11 }}>• Đã duyệt</span>}
+                              {req.statusKey === 'rejected' && <span style={{ color: '#f87171', fontSize: 11 }}>• Không chấp nhận</span>}
+                            </div>
+                            <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <IconMessageSquare size={12} /> Lý do: {req.reason}
+                            </div>
+                          </div>
+
+                          {!effectiveIsGuest && (
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                              {req.statusKey === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ background: '#10b981', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onReviewAbsence?.({ recordId: req.id, statusKey: 'excused' });
+                                    }}
+                                  >
+                                    <IconCheck size={12} /> Duyệt
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onReviewAbsence?.({ recordId: req.id, statusKey: 'unexcused' });
+                                    }}
+                                  >
+                                    <IconX size={12} /> Từ Chối
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{ background: 'rgba(239,68,68,0.12)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', padding: '5px 10px', fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (window.confirm(`Xác nhận GỠ PHÉP / XÓA đơn xin vắng của "${req.member?.full_name || 'thành viên'}"?`)) {
+                                    onRevokeAbsence?.({ recordId: req.id });
+                                  }
+                                }}
+                              >
+                                <IconTrash size={12} /> Gỡ Phép
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Search & Absence Toolbar */}
@@ -1133,7 +1429,7 @@ export default function NitekClubLanding({
             })}
           </div>
         )}
-      </section>
+      </motion.section>
 
       {/* 5C. FOOTER */}
       <footer className="nitek-footer" aria-label="Thông tin liên hệ CLB NITEK">

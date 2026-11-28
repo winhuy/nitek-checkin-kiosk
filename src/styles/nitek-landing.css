@@ -1,14 +1,15 @@
-/* ─── NITEK Blueprint Editorial System (Swiss Modernism 2.0 + Craft Standards) ─── */
+/* ─── NITEK Minimalist Big-Tech Editorial System (Linear / Vercel / Stripe Inspired) ─── */
 
 .nitek-landing {
   --font-display: 'Space Grotesk', 'Be Vietnam Pro', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --nitek-surface: rgba(11, 17, 30, 0.72);
+  --nitek-surface-elevated: rgba(15, 23, 42, 0.88);
   --nitek-surface-alt: rgba(15, 23, 42, 0.45);
-  --nitek-line: rgba(148, 163, 184, 0.16);
-  --nitek-line-strong: rgba(148, 163, 184, 0.28);
-  --nitek-blueprint-dot: rgba(56, 189, 248, 0.08);
+  --nitek-line: rgba(148, 163, 184, 0.14);
+  --nitek-line-strong: rgba(148, 163, 184, 0.24);
+  --nitek-blueprint-dot: rgba(148, 163, 184, 0.16);
   --nitek-cobalt: #3b82f6;
   --nitek-cobalt-soft: rgba(59, 130, 246, 0.12);
   --nitek-amber: #f59e0b;
@@ -17,70 +18,118 @@
   --nitek-emerald-soft: rgba(16, 185, 129, 0.12);
   --nitek-ink-strong: #f8fafc;
   --nitek-ink-muted: #94a3b8;
+  --nitek-spotlight: rgba(59, 130, 246, 0.12);
 
   display: flex;
   flex-direction: column;
-  gap: 56px;
-  padding-bottom: 40px;
+  gap: 72px;
+  padding-bottom: 48px;
   color: var(--text-primary);
 }
 
 [data-theme="light"] .nitek-landing {
   --nitek-surface: #ffffff;
+  --nitek-surface-elevated: rgba(255, 255, 255, 0.92);
   --nitek-surface-alt: #f8fafc;
-  --nitek-line: rgba(15, 23, 42, 0.12);
-  --nitek-line-strong: rgba(15, 23, 42, 0.22);
-  --nitek-blueprint-dot: rgba(30, 58, 138, 0.055);
-  --nitek-cobalt: #1d4ed8;
-  --nitek-cobalt-soft: rgba(29, 78, 216, 0.08);
+  --nitek-line: rgba(15, 23, 42, 0.1);
+  --nitek-line-strong: rgba(15, 23, 42, 0.18);
+  --nitek-blueprint-dot: rgba(15, 23, 42, 0.11);
+  --nitek-cobalt: #2563eb;
+  --nitek-cobalt-soft: rgba(37, 99, 235, 0.08);
   --nitek-amber: #b45309;
   --nitek-amber-soft: rgba(217, 119, 6, 0.09);
   --nitek-emerald: #047857;
   --nitek-emerald-soft: rgba(5, 150, 105, 0.09);
   --nitek-ink-strong: #0f172a;
   --nitek-ink-muted: #475569;
+  --nitek-spotlight: rgba(37, 99, 235, 0.07);
 }
 
-/* ─── Section Anchor Rail ─── */
+/* ─── Sticky Minimal Pill Navigation Rail ─── */
 .nitek-anchor-bar {
+  position: sticky;
+  top: 76px;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--nitek-line);
-  border-radius: 12px;
-  background: var(--nitek-surface);
+  padding: 8px 12px;
+  border: 1px solid var(--nitek-line-strong);
+  border-radius: 14px;
+  background: var(--nitek-surface-elevated);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 8px 28px -12px rgba(2, 6, 23, 0.25);
   flex-wrap: wrap;
 }
 
 .nitek-anchor-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .nitek-anchor-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 34px;
   padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid transparent;
+  border-radius: 9px;
+  border: none;
   background: transparent;
   color: var(--nitek-ink-muted);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 1;
+  transition: color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.nitek-anchor-btn:hover {
+.nitek-anchor-btn:hover,
+.nitek-anchor-btn.is-active {
   color: var(--nitek-ink-strong);
+}
+
+.nitek-anchor-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
   background: var(--nitek-cobalt-soft);
-  border-color: rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  z-index: -1;
+}
+
+/* ─── Pointer Spotlight Surface ─── */
+.nitek-spotlight-surface {
+  position: relative;
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+}
+
+.nitek-spotlight-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(460px circle at var(--mx) var(--my), var(--nitek-spotlight), transparent 45%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 0;
+}
+
+.nitek-spotlight-surface:hover::after {
+  opacity: 1;
+}
+
+.nitek-spotlight-surface > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* ─── Architectural Section Index Header ─── */
@@ -88,11 +137,11 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 18px;
   flex-wrap: wrap;
-  padding-bottom: 16px;
+  padding-bottom: 18px;
   border-bottom: 1px solid var(--nitek-line);
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .nitek-section-index {
@@ -112,17 +161,17 @@
   font-family: var(--font-display);
   font-size: clamp(24px, 3vw, 34px);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.16;
   letter-spacing: -0.025em;
   color: var(--nitek-ink-strong);
   margin: 0;
 }
 
 .nitek-section-sub {
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--nitek-ink-muted);
   max-width: 52ch;
-  line-height: 1.55;
+  line-height: 1.6;
   margin: 0;
 }
 
@@ -130,10 +179,10 @@
 .nitek-hero {
   position: relative;
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 18px;
+  border-radius: 22px;
   background: var(--nitek-surface);
   overflow: hidden;
-  padding: clamp(24px, 4vw, 48px);
+  padding: clamp(28px, 5vw, 56px);
 }
 
 .nitek-hero::before {
@@ -141,12 +190,27 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image:
-    linear-gradient(to right, var(--nitek-blueprint-dot) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--nitek-blueprint-dot) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(ellipse 90% 80% at 75% 30%, black 20%, transparent 90%);
-  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 75% 30%, black 20%, transparent 90%);
+  background-image: radial-gradient(var(--nitek-blueprint-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 85% 75% at 70% 25%, black 15%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 70% 25%, black 15%, transparent 92%);
+}
+
+.nitek-hero::after {
+  content: '';
+  position: absolute;
+  top: -120px;
+  right: 8%;
+  width: 460px;
+  height: 320px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, transparent 70%);
+  pointer-events: none;
+  filter: blur(20px);
+}
+
+[data-theme="light"] .nitek-hero::after {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.08) 0%, transparent 70%);
 }
 
 .nitek-hero-grid {
@@ -154,7 +218,7 @@
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
-  gap: clamp(24px, 4vw, 44px);
+  gap: clamp(28px, 4.5vw, 52px);
   align-items: center;
 }
 
@@ -162,8 +226,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
   border: 1px solid var(--nitek-line-strong);
   background: var(--nitek-surface-alt);
   font-family: var(--font-mono);
@@ -171,7 +235,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--nitek-ink-strong);
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .nitek-hero-dot {
@@ -179,16 +243,24 @@
   height: 7px;
   border-radius: 50%;
   background: var(--nitek-amber);
+  box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+  animation: nitekPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes nitekPulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+  70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
 }
 
 .nitek-hero-title {
   font-family: var(--font-display);
-  font-size: clamp(46px, 7vw, 76px);
+  font-size: clamp(50px, 7.2vw, 80px);
   font-weight: 700;
-  line-height: 0.96;
-  letter-spacing: -0.04em;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
   color: var(--nitek-ink-strong);
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 
 .nitek-hero-slogan {
@@ -202,10 +274,10 @@
 
 .nitek-hero-desc {
   font-size: 15.5px;
-  line-height: 1.65;
+  line-height: 1.68;
   color: var(--nitek-ink-muted);
-  max-width: 62ch;
-  margin: 0 0 28px;
+  max-width: 60ch;
+  margin: 0 0 30px;
 }
 
 .nitek-cta-row {
@@ -228,24 +300,25 @@
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .nitek-btn-primary {
   background: var(--nitek-cobalt);
   color: #ffffff;
   border: 1px solid var(--nitek-cobalt);
+  box-shadow: 0 6px 20px -6px rgba(37, 99, 235, 0.45);
 }
 
 .nitek-btn-primary:hover {
   transform: translateY(-1px);
-  background: #1e40af;
+  background: #1d4ed8;
 }
 
 .nitek-btn-amber {
   background: var(--nitek-amber-soft);
   color: var(--nitek-amber);
-  border: 1px solid rgba(245, 158, 11, 0.36);
+  border: 1px solid rgba(245, 158, 11, 0.34);
 }
 
 .nitek-btn-amber:hover {
@@ -254,23 +327,23 @@
 }
 
 .nitek-btn-outline {
-  background: transparent;
+  background: var(--nitek-surface-alt);
   color: var(--nitek-ink-strong);
   border: 1px solid var(--nitek-line-strong);
 }
 
 .nitek-btn-outline:hover {
   transform: translateY(-1px);
-  background: var(--nitek-surface-alt);
   border-color: var(--nitek-cobalt);
 }
 
-/* ─── Hero Right Spec Sheet (Single-tier architectural grid, NO nested cards) ─── */
+/* ─── Hero Right Studio Telemetry Panel ─── */
 .nitek-spec-panel {
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--nitek-surface-alt);
   overflow: hidden;
+  box-shadow: 0 18px 42px -18px rgba(2, 6, 23, 0.22);
 }
 
 .nitek-spec-header {
@@ -310,7 +383,7 @@
 }
 
 .nitek-spec-cell {
-  padding: 16px 14px;
+  padding: 18px 14px;
   border-right: 1px solid var(--nitek-line);
 }
 
@@ -320,7 +393,7 @@
 
 .nitek-spec-num {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--nitek-ink-strong);
@@ -328,9 +401,9 @@
 }
 
 .nitek-spec-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--nitek-ink-muted);
-  margin-top: 4px;
+  margin-top: 5px;
 }
 
 .nitek-spec-live {
@@ -342,28 +415,44 @@
   flex-wrap: wrap;
 }
 
-/* ─── Mission & 3 Pillars Architectural Grid ─── */
+.nitek-spec-qr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--nitek-ink-strong);
+  background: var(--nitek-surface);
+  border: 1px solid var(--nitek-line-strong);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.nitek-spec-qr-btn:hover {
+  border-color: var(--nitek-cobalt);
+  background: var(--nitek-cobalt-soft);
+}
+
+/* ─── Mission & 3 Interactive Technical Pillars ─── */
 .nitek-mission-quote {
   font-family: var(--font-display);
-  font-size: clamp(19px, 2.3vw, 25px);
+  font-size: clamp(19px, 2.2vw, 24px);
   font-weight: 500;
-  line-height: 1.48;
+  line-height: 1.5;
   color: var(--nitek-ink-strong);
-  padding: 20px 24px;
-  border-left: 3px solid var(--nitek-cobalt);
-  background: var(--nitek-surface);
-  border-top: 1px solid var(--nitek-line);
-  border-right: 1px solid var(--nitek-line);
-  border-bottom: 1px solid var(--nitek-line);
-  border-radius: 0 12px 12px 0;
-  margin-bottom: 24px;
+  padding: 8px 0 8px 22px;
+  border-left: 2.5px solid var(--nitek-cobalt);
+  margin: 0 0 28px;
 }
 
 .nitek-pillars-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--nitek-surface);
   overflow: hidden;
 }
@@ -374,15 +463,25 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: background-color 0.2s ease;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nitek-pillar-col:last-child {
   border-right: none;
 }
 
-.nitek-pillar-col:hover {
+.nitek-pillar-col:hover,
+.nitek-pillar-col.is-active {
   background: var(--nitek-surface-alt);
+}
+
+.nitek-pillar-col.is-active .nitek-pillar-icon {
+  background: var(--nitek-cobalt);
+  color: #ffffff;
+  border-color: var(--nitek-cobalt);
 }
 
 .nitek-pillar-top {
@@ -390,6 +489,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
 }
 
 .nitek-pillar-icon {
@@ -402,6 +502,7 @@
   background: var(--nitek-cobalt-soft);
   color: var(--nitek-cobalt);
   border: 1px solid rgba(59, 130, 246, 0.25);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .nitek-pillar-num {
@@ -444,7 +545,20 @@
   background: var(--nitek-surface-alt);
 }
 
-/* ─── Projects Showcase (Asymmetric Bento Dossier) ─── */
+.nitek-pillar-drawer {
+  margin-top: 14px;
+  border: 1px solid var(--nitek-line);
+  border-radius: 14px;
+  background: var(--nitek-surface-alt);
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+/* ─── Projects Showcase (Minimalist Bento Dossier) ─── */
 .nitek-projects-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -453,14 +567,14 @@
 
 .nitek-project-item {
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--nitek-surface);
-  padding: 26px;
+  padding: 28px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
-  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 18px;
+  transition: border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nitek-project-item:hover {
@@ -515,8 +629,8 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 12.5px;
-  padding-bottom: 8px;
-  border-bottom: 1px dashed var(--nitek-line);
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--nitek-line);
 }
 
 .nitek-meta-row:last-child {
@@ -544,12 +658,17 @@
 
 .nitek-org-dept {
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--nitek-surface);
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  transition: border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nitek-org-dept:hover {
+  border-color: var(--nitek-cobalt);
 }
 
 .nitek-org-head {
@@ -584,7 +703,7 @@
 .nitek-subteam-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .nitek-subteam-row {
@@ -592,8 +711,8 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px dashed var(--nitek-line);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--nitek-line);
   font-size: 13.5px;
 }
 
@@ -613,48 +732,71 @@
 /* ─── Digital Utilities: Certificate Verification Portal ─── */
 .nitek-cert-shell {
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--nitek-surface);
-  padding: clamp(20px, 3vw, 32px);
+  padding: clamp(22px, 3.2vw, 36px);
 }
 
 .nitek-cert-form {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .nitek-cert-input {
   flex: 1;
   min-width: 240px;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 46px;
+  padding: 10px 16px;
   border-radius: 10px;
   border: 1px solid var(--nitek-line-strong);
   background: var(--nitek-surface-alt);
   color: var(--nitek-ink-strong);
   font-size: 14px;
   font-family: var(--font-sans, inherit);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.nitek-cert-input:focus {
+  outline: none;
+  border-color: var(--nitek-cobalt);
+  box-shadow: 0 0 0 3px var(--nitek-cobalt-soft);
 }
 
 .nitek-cert-result {
   margin-top: 20px;
   border: 1px solid var(--nitek-line-strong);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--nitek-surface-alt);
-  padding: 18px 20px;
+  padding: 20px 22px;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 20px;
   flex-wrap: wrap;
+}
+
+.nitek-cert-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.nitek-cert-qr-frame {
+  padding: 8px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--nitek-line-strong);
+  line-height: 0;
 }
 
 /* ─── Footer ─── */
 .nitek-footer {
   border-top: 1px solid var(--nitek-line-strong);
-  padding-top: 32px;
+  padding-top: 36px;
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 0.8fr));
   gap: 28px;
@@ -673,7 +815,7 @@
 .nitek-footer-links {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .nitek-footer-link {
@@ -693,6 +835,10 @@
 
 /* ─── Responsive Breakpoints ─── */
 @media (max-width: 960px) {
+  .nitek-anchor-bar {
+    position: static;
+  }
+
   .nitek-hero-grid,
   .nitek-project-item--featured,
   .nitek-footer {
@@ -722,6 +868,10 @@
 }
 
 @media (max-width: 540px) {
+  .nitek-landing {
+    gap: 52px;
+  }
+
   .nitek-spec-metrics {
     grid-template-columns: 1fr;
   }
@@ -737,6 +887,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .nitek-hero-dot {
+    animation: none;
+  }
+
   .nitek-btn-primary,
   .nitek-btn-outline,
   .nitek-btn-amber,
