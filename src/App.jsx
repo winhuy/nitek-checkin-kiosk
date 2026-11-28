@@ -1,4 +1,4 @@
-import { Component, useState, useEffect } from 'react';
+import { Component, Suspense, lazy, useState, useEffect } from 'react';
 import logoImg from './assets/logo.jpg';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -6,18 +6,27 @@ import { EventProvider } from './contexts/EventContext';
 import { ClubProvider } from './contexts/ClubContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { isConfigured } from './lib/supabaseClient';
-import AdminDashboard from './components/AdminDashboard';
-import ScannerView from './components/ScannerView';
 import StatsWidget from './components/StatsWidget';
 import LoginPage from './components/LoginPage';
 import PublicView from './components/PublicView';
 import EventSelector from './components/EventSelector';
-import EventManagerModal from './components/EventManagerModal';
-import ClubDashboard from './components/club/ClubDashboard';
 import ClubStatsWidget from './components/club/ClubStatsWidget';
 import ClubSessionHeaderSelector from './components/club/ClubSessionHeaderSelector';
-import KioskScanner from './components/kiosk/KioskScanner';
 import ThemePullCord from './components/ThemePullCord';
+
+const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
+const ScannerView = lazy(() => import('./components/ScannerView'));
+const EventManagerModal = lazy(() => import('./components/EventManagerModal'));
+const ClubDashboard = lazy(() => import('./components/club/ClubDashboard'));
+const KioskScanner = lazy(() => import('./components/kiosk/KioskScanner'));
+
+function TabLoadingFallback() {
+  return (
+    <div style={{ padding: 48, display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'var(--text-secondary)', fontSize: 14, gap: 10 }}>
+      <span className="loading-spinner" /> Đang tải giao diện...
+    </div>
+  );
+}
 import {
   IconGlobe,
   IconScanner,
@@ -33,7 +42,6 @@ import {
   IconSettings,
   IconX,
 } from './components/common/CustomIcons';
-import MentalthyDashboard from './components/mentalthy/MentalthyDashboard';
 
 // ─── Error Boundary Safeguard ──────────────────────────────────────────
 class ComponentErrorBoundary extends Component {
@@ -223,7 +231,11 @@ function AppShell() {
 
   // If in dedicated Kiosk Mode (for reTerminal DM / Fullscreen Wall Panel)
   if (isKioskMode) {
-    return <KioskScanner onExitKiosk={() => setIsKioskMode(false)} />;
+    return (
+      <Suspense fallback={<TabLoadingFallback />}>
+        <KioskScanner onExitKiosk={() => setIsKioskMode(false)} />
+      </Suspense>
+    );
   }
 
   return (
@@ -335,24 +347,24 @@ function AppShell() {
             </div>
 
             {/* Scanner: reception + admin */}
-            {isReception && (
-              <div hidden={validTab !== 'scanner'}>
+            {isReception && validTab === 'scanner' && (
+              <Suspense fallback={<TabLoadingFallback />}>
                 <ScannerView isActive={validTab === 'scanner'} />
-              </div>
+              </Suspense>
             )}
 
             {/* CLB Attendance: reception + admin */}
-            {isReception && (
-              <div hidden={validTab !== 'club'}>
+            {isReception && validTab === 'club' && (
+              <Suspense fallback={<TabLoadingFallback />}>
                 <ClubDashboard isActive={validTab === 'club'} />
-              </div>
+              </Suspense>
             )}
 
             {/* Admin dashboard */}
-            {isAdmin && (
-              <div hidden={validTab !== 'admin'}>
+            {isAdmin && validTab === 'admin' && (
+              <Suspense fallback={<TabLoadingFallback />}>
                 <AdminDashboard />
-              </div>
+              </Suspense>
             )}
           </ComponentErrorBoundary>
         )}
@@ -362,11 +374,15 @@ function AppShell() {
       <ThemePullCord />
 
       {/* Global Event Manager Modal */}
-      <EventManagerModal
-        isOpen={showEventModal}
-        onClose={() => setShowEventModal(false)}
-        initialMode="create"
-      />
+      {showEventModal && (
+        <Suspense fallback={null}>
+          <EventManagerModal
+            isOpen={showEventModal}
+            onClose={() => setShowEventModal(false)}
+            initialMode="create"
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

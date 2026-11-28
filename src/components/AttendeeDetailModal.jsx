@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { Suspense, lazy, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabaseClient';
 import { useEvents } from '../contexts/EventContext';
 import { copyToClipboard } from '../lib/clipboard';
+import { fetchFacepassProfiles } from '../lib/facepass';
+
+const FacepassEnrollmentModal = lazy(() => import('./facepass/FacepassEnrollmentModal'));
 import {
   IconCrown,
   IconCopy,
@@ -16,6 +19,7 @@ import {
   IconX,
   IconSave,
   IconFileText,
+  IconScanFace,
 } from './common/CustomIcons';
 
 export default function AttendeeDetailModal({ attendee, onClose, onUpdated }) {
@@ -33,6 +37,24 @@ export default function AttendeeDetailModal({ attendee, onClose, onUpdated }) {
   });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState(null);
+  const [showFaceModal, setShowFaceModal] = useState(false);
+  const [faceTemplateCount, setFaceTemplateCount] = useState(0);
+  const [faceExistingData, setFaceExistingData] = useState(null);
+
+  const loadFaceProfile = async () => {
+    if (!attendee?.id) return;
+    const profiles = await fetchFacepassProfiles({ subjectType: 'event_attendee' });
+    const found = profiles.find((p) => String(p.subject_id) === String(attendee.id));
+    setFaceTemplateCount(found?.templates?.length || 0);
+    setFaceExistingData(
+      found ? { engine: 'facepass_sface_v1', templates: found.templates } : null
+    );
+  };
+
+  useEffect(() => {
+    loadFaceProfile();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attendee?.id]);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -570,12 +592,43 @@ export default function AttendeeDetailModal({ attendee, onClose, onUpdated }) {
                     >
                       <IconUser size={14} /> Copy tên
                     </button>
+                    <button
+                      id="btn-enroll-attendee-facepass"
+                      className={`btn btn-sm ${faceTemplateCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      onClick={() => setShowFaceModal(true)}
+                    >
+                      <IconScanFace size={14} />
+                      {faceTemplateCount > 0 ? `Facepass (${faceTemplateCount} mẫu)` : 'Đăng ký Facepass'}
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
           )}
         </div>
+
+        {showFaceModal && (
+          <Suspense fallback={null}>
+            <FacepassEnrollmentModal
+              isOpen={showFaceModal}
+              onClose={() => setShowFaceModal(false)}
+              subject={{
+                type: 'event_attendee',
+                id: attendee.id,
+                code: attendee.ticket_code,
+                fullName: attendee.full_name,
+                subtitle: attendee.company || 'Khách mời sự kiện',
+                eventId: attendee.event_id,
+                existingData: faceExistingData,
+              }}
+              onSaved={() => {
+                loadFaceProfile();
+                showMsg('Đã cập nhật khuôn mặt Facepass!');
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* Modal Footer */}
         {!isEditing && (

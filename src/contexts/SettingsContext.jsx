@@ -5,6 +5,7 @@ const SettingsContext = createContext();
 
 const SETTING_KEY = 'default_landing_view';
 const STORAGE_KEY = 'nitek_default_landing_view';
+const MISSING_TABLE_KEY = 'nitek_sys_settings_missing';
 
 export function SettingsProvider({ children }) {
   const [defaultLandingView, setDefaultLandingViewState] = useState(() => {
@@ -14,9 +15,9 @@ export function SettingsProvider({ children }) {
 
   // Fetch setting from Supabase or fallback to localStorage
   const fetchSettings = async () => {
-    if (!supabase) {
+    if (!supabase || sessionStorage.getItem(MISSING_TABLE_KEY) === '1') {
       setLoading(false);
-      return;
+      return false;
     }
 
     try {
@@ -26,39 +27,52 @@ export function SettingsProvider({ children }) {
         .eq('key', SETTING_KEY)
         .maybeSingle();
 
-      if (!error && data && data.value) {
+      if (error) {
+        if (error.code === 'PGRST205' || error.code === '42P01' || String(error.message || '').includes('system_settings')) {
+          sessionStorage.setItem(MISSING_TABLE_KEY, '1');
+        }
+        return false;
+      }
+
+      if (data && data.value) {
         setDefaultLandingViewState(data.value);
         localStorage.setItem(STORAGE_KEY, data.value);
       }
+      return true;
     } catch (_err) {
       // Table may not exist yet, gracefully use localStorage
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchSettings();
+    let channel = null;
+    let active = true;
 
-    if (!supabase) return;
-
-    // Realtime listener for system_settings
-    const channel = supabase
-      .channel('system-settings-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'system_settings' },
-        (payload) => {
-          if (payload.new && payload.new.key === SETTING_KEY && payload.new.value) {
-            setDefaultLandingViewState(payload.new.value);
-            localStorage.setItem(STORAGE_KEY, payload.new.value);
+    fetchSettings().then((tableReady) => {
+      if (!active || !tableReady || !supabase) return;
+      channel = supabase
+        .channel('system-settings-realtime')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'system_settings' },
+          (payload) => {
+            if (payload.new && payload.new.key === SETTING_KEY && payload.new.value) {
+              setDefaultLandingViewState(payload.new.value);
+              localStorage.setItem(STORAGE_KEY, payload.new.value);
+            }
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
     };
   }, []);
 

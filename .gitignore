@@ -18,4 +18,9 @@ dist-ssr
 *.log
 .vercel
 .env*
+!.env.example
+facepass-bridge/.env
+facepass-bridge/__pycache__/
+facepass-bridge/**/__pycache__/
+public/ort/
 release

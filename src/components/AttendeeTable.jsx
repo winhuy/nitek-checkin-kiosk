@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabaseClient';
 import { useEvents } from '../contexts/EventContext';
 import { copyToClipboard } from '../lib/clipboard';
+import { buildEventFaceCandidates, fetchFacepassProfiles } from '../lib/facepass';
 import {
   IconSearch,
   IconTrash,
@@ -12,9 +13,12 @@ import {
   IconTicket,
   IconCopy,
   IconCheckCircle,
+  IconScanFace,
 } from './common/CustomIcons';
 import QRCodeCard from './QRCodeCard';
 import AttendeeDetailModal from './AttendeeDetailModal';
+
+const FacepassEnrollmentModal = lazy(() => import('./facepass/FacepassEnrollmentModal'));
 
 function formatTime(ts) {
   if (!ts) return '—';
@@ -33,6 +37,9 @@ export default function AttendeeTable({ onCountChange }) {
   const [categoryTab, setCategoryTab] = useState('regular'); // 'regular' | 'vip' | 'all'
   const [newlyCheckedIn, setNewlyCheckedIn] = useState(new Set());
   const [selectedAttendee, setSelectedAttendee] = useState(null);
+  const [faceEnrollAttendee, setFaceEnrollAttendee] = useState(null);
+  const [faceProfileMap, setFaceProfileMap] = useState(new Map());
+  const [faceCandidatesSnapshot, setFaceCandidatesSnapshot] = useState([]);
   const [copiedCodeId, setCopiedCodeId] = useState(null);
   const [copiedNameId, setCopiedNameId] = useState(null);
   const channelRef = useRef(null);
@@ -52,6 +59,15 @@ export default function AttendeeTable({ onCountChange }) {
     if (!error) {
       setAttendees(data || []);
       onCountChange?.(data?.length || 0);
+    }
+    try {
+      const profiles = await fetchFacepassProfiles({
+        subjectType: 'event_attendee',
+        eventId: selectedEventId,
+      });
+      setFaceProfileMap(new Map(profiles.map((p) => [String(p.subject_id), p])));
+    } catch (_fpErr) {
+      // Non-blocking
     }
     setLoading(false);
   }, [selectedEventId, onCountChange]);
@@ -409,7 +425,7 @@ export default function AttendeeTable({ onCountChange }) {
                     </td>
 
                     <td onClick={e => e.stopPropagation()}>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button
                           id={`btn-info-${a.id}`}
                           className="btn btn-secondary btn-sm"
@@ -418,6 +434,26 @@ export default function AttendeeTable({ onCountChange }) {
                         >
                           Chi tiết
                         </button>
+                        {(() => {
+                          const prof = faceProfileMap.get(String(a.id));
+                          const cnt = prof?.templates?.length || 0;
+                          return (
+                            <button
+                              id={`btn-facepass-attendee-${a.id}`}
+                              className={`btn btn-sm ${cnt > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={async () => {
+                                const cands = await buildEventFaceCandidates({ selectedEventId });
+                                setFaceCandidatesSnapshot(cands);
+                                setFaceEnrollAttendee({ attendee: a, profile: prof });
+                              }}
+                              title="Đăng ký khuôn mặt Facepass cho khách mời"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <IconScanFace size={13} />
+                              {cnt > 0 ? `Face (${cnt})` : 'Mặt'}
+                            </button>
+                          );
+                        })()}
                         <button
                           id={`btn-delete-${a.id}`}
                           className="btn btn-danger btn-sm"
@@ -447,6 +483,29 @@ export default function AttendeeTable({ onCountChange }) {
             setSelectedAttendee(null);
           }}
         />
+      )}
+
+      {/* Facepass Enrollment Modal */}
+      {faceEnrollAttendee && (
+        <Suspense fallback={null}>
+          <FacepassEnrollmentModal
+            isOpen={Boolean(faceEnrollAttendee)}
+            onClose={() => setFaceEnrollAttendee(null)}
+            subject={{
+              type: 'event_attendee',
+              id: faceEnrollAttendee.attendee.id,
+              code: faceEnrollAttendee.attendee.ticket_code,
+              fullName: faceEnrollAttendee.attendee.full_name,
+              subtitle: faceEnrollAttendee.attendee.company || 'Khách mời sự kiện',
+              eventId: faceEnrollAttendee.attendee.event_id,
+              existingData: faceEnrollAttendee.profile
+                ? { engine: 'facepass_sface_v1', templates: faceEnrollAttendee.profile.templates }
+                : null,
+            }}
+            existingCandidates={faceCandidatesSnapshot}
+            onSaved={() => fetchAttendees()}
+          />
+        </Suspense>
       )}
     </div>
   );

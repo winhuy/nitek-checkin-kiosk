@@ -641,7 +641,14 @@ export function ClubProvider({ children }) {
   };
 
   // ── Attendance & Absence ───────────────────────────────────
-  const recordAttendance = async ({ memberId, sessionId, notes, checkinStatus = 'on_time', lateMinutes = 0 }) => {
+  const recordAttendance = async ({
+    memberId,
+    sessionId,
+    notes,
+    checkinStatus = 'on_time',
+    lateMinutes = 0,
+    facePhotoData = null,
+  }) => {
     const { data, error } = await supabase
       .from('club_attendance_records')
       .insert([{
@@ -649,6 +656,7 @@ export function ClubProvider({ children }) {
         session_id: sessionId,
         checkin_status: checkinStatus,
         late_minutes: lateMinutes,
+        face_photo_data: facePhotoData || null,
         notes: notes || null,
       }])
       .select();

@@ -4,6 +4,8 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS } from '../../contexts/ClubContext';
 import ClubSessionModal from './ClubSessionModal';
+import FacepassScannerPanel from '../facepass/FacepassScannerPanel';
+import { buildClubFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../../lib/facepass';
 import {
   IconCalendar,
   IconClock,
@@ -20,6 +22,7 @@ import {
   IconDot,
   IconFileText,
   IconScanner,
+  IconScanFace,
   IconSettings,
   IconTrash,
   IconLock,
@@ -415,6 +418,8 @@ export default function ClubAttendanceScanner({ isActive }) {
   const [loadingList, setLoadingList] = useState(false);
   const [sessionModalTarget, setSessionModalTarget] = useState(null); // 'new' | session object | null
   const [manualCode, setManualCode] = useState('');
+  const [scanMode, setScanMode] = useState('qr'); // 'qr' | 'facepass'
+  const [faceCandidates, setFaceCandidates] = useState([]);
 
   // Guest Check-in Modal State
   const [showGuestModal, setShowGuestModal] = useState(false);
@@ -472,8 +477,9 @@ export default function ClubAttendanceScanner({ isActive }) {
         verbose: false,
       });
       qrRef.current = scanner;
+      const qrCamConfig = await resolvePreferredQrCameraConfig('environment');
       await scanner.start(
-        { facingMode: 'environment' },
+        qrCamConfig,
         {
           fps: 25, // Fluid 25 FPS scanning for instant code recognition
           qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -601,6 +607,84 @@ export default function ClubAttendanceScanner({ isActive }) {
     await loadAttendance();
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    buildClubFaceCandidates(members).then((list) => {
+      if (!cancelled) setFaceCandidates(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [members]);
+
+  const handleMemberMatchedByFace = useCallback(async ({ candidate, distance, snapshotDataUrl, engineMode }) => {
+    if (!candidate) return;
+    if (!activeSession) {
+      playBeep('error');
+      setOverlay({ type: 'no_session' });
+      return;
+    }
+
+    const member =
+      members.find((m) => String(m.id) === String(candidate.subjectId)) ||
+      candidate.rawRecord || {
+        id: candidate.subjectId,
+        member_code: candidate.code,
+        full_name: candidate.fullName,
+        class_name: candidate.subtitle,
+      };
+
+    const { data: existingRec } = await supabase
+      .from('club_attendance_records')
+      .select('id')
+      .eq('member_id', member.id)
+      .eq('session_id', activeSession.id)
+      .limit(1);
+
+    if (existingRec && existingRec.length > 0) {
+      playBeep('error');
+      setOverlay({ type: 'duplicate', member });
+      return;
+    }
+
+    const { isLate, lateMinutes, status: checkinStatus } = checkIsLate(activeSession, new Date());
+    const { data: recData, error: recError } = await recordAttendance({
+      memberId: member.id,
+      sessionId: activeSession.id,
+      checkinStatus,
+      lateMinutes,
+      facePhotoData: snapshotDataUrl || null,
+      notes: 'Điểm danh Facepass AI',
+    });
+
+    if (recError) {
+      playBeep('error');
+      setOverlay({ type: 'db_error', message: recError.message });
+      return;
+    }
+
+    logFacepassAudit({
+      contextType: 'club_session',
+      targetId: activeSession.id,
+      matchedSubjectId: member.id,
+      matchedCode: member.member_code,
+      decision: 'VERIFIED',
+      cosineDistance: distance,
+      engineMode: engineMode || 'web_wasm',
+    });
+
+    playBeep(isLate ? 'late' : 'success');
+    setOverlay({
+      type: 'success',
+      member,
+      isLate,
+      lateMinutes,
+      startTime: activeSession?.start_time || '08:00',
+      recordId: recData?.[0]?.id,
+    });
+    await loadAttendance();
+  }, [activeSession, members, recordAttendance, loadAttendance]);
+
   const handleMarkOnTimeInOverlay = async (recordId) => {
     if (!recordId) return;
     await markOnTime({ recordId });
@@ -687,7 +771,7 @@ export default function ClubAttendanceScanner({ isActive }) {
 
   // ── Mount / unmount scanner ───────────────────────────────────────────
   useEffect(() => {
-    if (!isActive || !activeSession) {
+    if (!isActive || !activeSession || scanMode !== 'qr') {
       stopQRScanner();
       cooldownRef.current = false;
       return;
@@ -698,7 +782,7 @@ export default function ClubAttendanceScanner({ isActive }) {
       clearTimeout(t);
       stopQRScanner();
     };
-  }, [isActive, activeSession, startQRScanner, stopQRScanner]);
+  }, [isActive, activeSession, scanMode, startQRScanner, stopQRScanner]);
 
   // ── Create & Edit session submit ─────────────────────────────────────
   const handleSaveSessionModal = async (payload, existingSession) => {
@@ -959,18 +1043,56 @@ export default function ClubAttendanceScanner({ isActive }) {
       <div className="club-split-layout">
         {/* Left: Scanner Panel */}
         <div className="club-scanner-panel">
-          {/* QR Scanner */}
-          <div
-            id="club-qr-reader"
-            style={{
-              width: '100%',
-              borderRadius: 'var(--radius-md)',
-              overflow: 'hidden',
-              background: '#000',
-              minHeight: 280,
-              border: '2px solid var(--border-color)',
-            }}
-          />
+          {/* Method Toggle: QR / Manual Code vs Facepass AI */}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <button
+              id="btn-club-mode-qr"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'qr' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('qr')}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanner size={14} /> Quét Mã QR
+            </button>
+            <button
+              id="btn-club-mode-facepass"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'facepass' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('facepass')}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanFace size={15} /> Gương Mặt Facepass
+            </button>
+          </div>
+
+          {scanMode === 'qr' ? (
+            <div
+              id="club-qr-reader"
+              style={{
+                width: '100%',
+                borderRadius: 'var(--radius-md)',
+                overflow: 'hidden',
+                background: '#070b14',
+                minHeight: 280,
+                border: '2px solid var(--border-color)',
+              }}
+            />
+          ) : (
+            <FacepassScannerPanel
+              targetType="club"
+              candidates={faceCandidates}
+              active={isActive && Boolean(activeSession) && scanMode === 'facepass' && !overlay}
+              onVerifiedMatch={handleMemberMatchedByFace}
+              onSpoofAlert={(trk) => {
+                logFacepassAudit({
+                  contextType: 'club_session',
+                  targetId: activeSession?.id,
+                  decision: 'SPOOF_BLOCKED',
+                  spoofReason: trk?.spoofReason || trk?.statusLabel,
+                });
+              }}
+            />
+          )}
 
           {/* Manual Code Input Option */}
           <form onSubmit={handleManualSubmit} style={{ marginTop: 12, display: 'flex', gap: 8 }}>
@@ -1020,7 +1142,7 @@ export default function ClubAttendanceScanner({ isActive }) {
             </div>
           )}
 
-          {!scanning && activeSession && (
+          {scanMode === 'qr' && !scanning && activeSession && (
             <div style={{ marginTop: 12, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
               Đang kết nối camera…
             </div>
@@ -1060,18 +1182,32 @@ export default function ClubAttendanceScanner({ isActive }) {
                 <div key={rec.id} className="attendance-photo-card" style={{
                   border: isLateRec ? '1px solid rgba(245,158,11,0.4)' : '1px solid var(--border-color)',
                 }}>
-                  {/* Avatar Initials */}
+                  {/* Avatar Thumbnail or Initials */}
                   <div style={{ position: 'relative' }}>
-                    <div style={{
-                      width: '100%', aspectRatio: '1/1',
-                      background: isLateRec ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'linear-gradient(135deg, #10b981, #059669)',
-                      borderRadius: 'var(--radius-sm)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 32, color: '#fff', fontWeight: 800,
-                      boxShadow: isLateRec ? '0 4px 12px rgba(245,158,11,0.2)' : '0 4px 12px rgba(16,185,129,0.2)',
-                    }}>
-                      {(member?.full_name || '?').split(' ').pop().charAt(0)}
-                    </div>
+                    {rec.face_photo_data ? (
+                      <img
+                        src={rec.face_photo_data}
+                        alt={member?.full_name || 'Facepass'}
+                        style={{
+                          width: '100%',
+                          aspectRatio: '1/1',
+                          objectFit: 'cover',
+                          borderRadius: 'var(--radius-sm)',
+                          display: 'block',
+                        }}
+                      />
+                    ) : (
+                      <div style={{
+                        width: '100%', aspectRatio: '1/1',
+                        background: isLateRec ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'linear-gradient(135deg, #10b981, #059669)',
+                        borderRadius: 'var(--radius-sm)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 32, color: '#fff', fontWeight: 800,
+                        boxShadow: isLateRec ? '0 4px 12px rgba(245,158,11,0.2)' : '0 4px 12px rgba(16,185,129,0.2)',
+                      }}>
+                        {(member?.full_name || '?').split(' ').pop().charAt(0)}
+                      </div>
+                    )}
                     <div style={{
                       position: 'absolute', top: 6, right: 6,
                       background: isLateRec ? '#f59e0b' : '#10b981',

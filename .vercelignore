@@ -1,0 +1,11 @@
+facepass-bridge
+tests
+electron
+release
+.agents
+.claude
+.gemini
+*.log
+.env
+.env.*
+!.env.example

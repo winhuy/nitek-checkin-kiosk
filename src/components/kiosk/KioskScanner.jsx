@@ -2,9 +2,27 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, checkIsLate } from '../../contexts/ClubContext';
+import {
+  alignAndCropFace112,
+  analyzeFrameViaBridge,
+  buildClubFaceCandidates,
+  checkFacepassBridgeHealth,
+  detectFacesFromRgba,
+  detectMaskOnCrop,
+  evaluateAntiSpoof,
+  evaluateFaceQuality,
+  extractCropRgba,
+  extractSFaceEmbeddingFromAligned112,
+  FacepassWebTracker,
+  logFacepassAudit,
+  matchEmbeddingAgainstCandidates,
+  openPreferredRgbCamera,
+  savePreferredCameraId,
+} from '../../lib/facepass';
 import logoImg from '../../assets/logo.jpg';
 import {
   IconScanner,
+  IconScanFace,
   IconCheckCircle,
   IconAlertTriangle,
   IconClock,
@@ -358,10 +376,24 @@ export default function KioskScanner({ onExitKiosk }) {
   const [cameraList, setCameraList] = useState([]);
   const [cameraIndex, setCameraIndex] = useState(0);
   const [cameraError, setCameraError] = useState(null);
+  const [scanMode, setScanMode] = useState(() => {
+    try {
+      return localStorage.getItem('nitek_kiosk_scan_mode') || 'qr';
+    } catch (_e) {
+      return 'qr';
+    }
+  }); // 'qr' | 'facepass' | 'hybrid'
+  const [faceCandidates, setFaceCandidates] = useState([]);
+  const [bridgeAvailable, setBridgeAvailable] = useState(false);
 
   const videoRef = useRef(null);
   const mjpegImgRef = useRef(null);
   const canvasRef = useRef(null);
+  const faceHudCanvasRef = useRef(null);
+  const faceCapCanvasRef = useRef(null);
+  const faceBusyRef = useRef(false);
+  const lastFaceTickRef = useRef(0);
+  const faceTrackerRef = useRef(new FacepassWebTracker({ maxLostFrames: 6, cooldownMs: 4500 }));
   const streamRef = useRef(null);
   const animFrameRef = useRef(null);
   const cooldownRef = useRef(false);
@@ -423,7 +455,7 @@ export default function KioskScanner({ onExitKiosk }) {
   }, [loadAttendance]);
 
   // ── Process Scan Code ───────────────────────────────────────────────────
-  const handleProcessCode = useCallback(async (scannedCode) => {
+  const handleProcessCode = useCallback(async (scannedCode, { facePhotoData = null, noteOverride = null } = {}) => {
     if (!scannedCode || cooldownRef.current) return;
     const cleanCode = scannedCode.trim().toUpperCase();
     if (!cleanCode) return;
@@ -476,7 +508,8 @@ export default function KioskScanner({ onExitKiosk }) {
       sessionId: activeSession.id,
       checkinStatus,
       lateMinutes,
-      notes: 'Điểm danh Kiosk reTerminal DM',
+      facePhotoData,
+      notes: noteOverride || 'Điểm danh Kiosk reTerminal DM',
     });
 
     if (recError) {
@@ -519,6 +552,35 @@ export default function KioskScanner({ onExitKiosk }) {
 
   const handleProcessCodeRef = useRef(null);
   handleProcessCodeRef.current = handleProcessCode;
+  const scanModeRef = useRef(scanMode);
+  scanModeRef.current = scanMode;
+  const faceCandidatesRef = useRef(faceCandidates);
+  faceCandidatesRef.current = faceCandidates;
+  const bridgeAvailRef = useRef(bridgeAvailable);
+  bridgeAvailRef.current = bridgeAvailable;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nitek_kiosk_scan_mode', scanMode);
+    } catch (_e) { /* ignore */ }
+    if (scanMode === 'qr' && faceHudCanvasRef.current) {
+      const ctx = faceHudCanvasRef.current.getContext('2d');
+      ctx?.clearRect(0, 0, faceHudCanvasRef.current.width, faceHudCanvasRef.current.height);
+    }
+  }, [scanMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    buildClubFaceCandidates(members).then((list) => {
+      if (!cancelled) setFaceCandidates(list);
+    });
+    checkFacepassBridgeHealth().then((info) => {
+      if (!cancelled) setBridgeAvailable(Boolean(info?.available));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [members]);
 
   // ── Hardware Barcode / USB Scanner Global Key Listener ───────────────────
   useEffect(() => {
@@ -602,31 +664,216 @@ export default function KioskScanner({ onExitKiosk }) {
     }
 
     if (source && canvas && srcW > 0 && srcH > 0) {
-      // 400x300 canvas size gives razor-sharp QR edge detection with sub-4ms decode time
-      const SCAN_W = 400;
-      const SCAN_H = 300;
+      // 1. QR decoding (active in 'qr' and 'hybrid' modes)
+      if (scanModeRef.current !== 'facepass') {
+        const SCAN_W = 400;
+        const SCAN_H = 300;
 
-      if (canvas.width !== SCAN_W) canvas.width = SCAN_W;
-      if (canvas.height !== SCAN_H) canvas.height = SCAN_H;
+        if (canvas.width !== SCAN_W) canvas.width = SCAN_W;
+        if (canvas.height !== SCAN_H) canvas.height = SCAN_H;
 
-      if (!scanCtxRef.current) {
-        scanCtxRef.current = canvas.getContext('2d', { willReadFrequently: true });
+        if (!scanCtxRef.current) {
+          scanCtxRef.current = canvas.getContext('2d', { willReadFrequently: true });
+        }
+        const ctx = scanCtxRef.current;
+        if (ctx) {
+          ctx.drawImage(source, 0, 0, SCAN_W, SCAN_H);
+          try {
+            scanFrameCountRef.current++;
+            const inversion = (scanFrameCountRef.current % 4 === 0) ? 'attemptBoth' : 'dontInvert';
+            const imageData = ctx.getImageData(0, 0, SCAN_W, SCAN_H);
+            const code = jsQR(imageData.data, SCAN_W, SCAN_H, {
+              inversionAttempts: inversion,
+            });
+            if (code && code.data && handleProcessCodeRef.current) {
+              handleProcessCodeRef.current(code.data);
+            }
+          } catch (_) { /* ignore frame dropped */ }
+        }
       }
-      const ctx = scanCtxRef.current;
-      if (ctx) {
-        ctx.drawImage(source, 0, 0, SCAN_W, SCAN_H);
-        try {
-          scanFrameCountRef.current++;
-          // Fast dontInvert 75% of frames, attemptBoth on every 4th frame for high compatibility
-          const inversion = (scanFrameCountRef.current % 4 === 0) ? 'attemptBoth' : 'dontInvert';
-          const imageData = ctx.getImageData(0, 0, SCAN_W, SCAN_H);
-          const code = jsQR(imageData.data, SCAN_W, SCAN_H, {
-            inversionAttempts: inversion,
-          });
-          if (code && code.data && handleProcessCodeRef.current) {
-            handleProcessCodeRef.current(code.data);
+
+      // 2. Facepass AI recognition & anti-spoof (active in 'facepass' and 'hybrid' modes)
+      if (
+        (scanModeRef.current === 'facepass' || scanModeRef.current === 'hybrid') &&
+        !faceBusyRef.current &&
+        now - lastFaceTickRef.current >= 140
+      ) {
+        lastFaceTickRef.current = now;
+        faceBusyRef.current = true;
+        (async () => {
+          try {
+            if (!faceCapCanvasRef.current) {
+              faceCapCanvasRef.current = document.createElement('canvas');
+            }
+            const fCanvas = faceCapCanvasRef.current;
+            if (fCanvas.width !== srcW || fCanvas.height !== srcH) {
+              fCanvas.width = srcW;
+              fCanvas.height = srcH;
+            }
+            const fCtx = fCanvas.getContext('2d', { willReadFrequently: true });
+            fCtx.drawImage(source, 0, 0, srcW, srcH);
+
+            let hudTracks = [];
+            if (bridgeAvailRef.current) {
+              const b64 = fCanvas.toDataURL('image/jpeg', 0.8);
+              const res = await analyzeFrameViaBridge({
+                imageBase64: b64,
+                contextType: 'kiosk',
+              });
+              if (res?.ok) {
+                hudTracks = (res.faces || []).map((f, idx) => ({
+                  id: `KBR_${idx}`,
+                  bbox: f.bbox,
+                  status: f.status,
+                  wearingMask: f.wearing_mask,
+                  label:
+                    f.status === 'VERIFIED' && f.match
+                      ? `${f.match.fullName}${f.wearing_mask ? ' [Khẩu trang]' : ''}`
+                      : f.status === 'SPOOF'
+                        ? `CHẶN GIAN LẬN: ${f.spoof_reason || 'Giả mạo'}`
+                        : f.status === 'QUALITY_WAIT'
+                          ? 'Giữ yên khuôn mặt'
+                          : 'Chưa nhận diện',
+                  match: f.match,
+                  distance: f.distance,
+                }));
+              }
+            } else {
+              const frameRgba = fCtx.getImageData(0, 0, srcW, srcH).data;
+              const dets = await detectFacesFromRgba(frameRgba, srcW, srcH, {
+                maxFaces: 4,
+                allowMaskedFaces: true,
+              });
+              const assigned = faceTrackerRef.current.updateDetections(dets, Date.now());
+              const evals = [];
+              for (const { track, detection } of assigned) {
+                const crop = extractCropRgba(frameRgba, srcW, srcH, detection.bbox);
+                const quality = evaluateFaceQuality(crop.data, crop.width, crop.height, detection.landmarks);
+                const spoof = evaluateAntiSpoof({
+                  frameRgba,
+                  frameW: srcW,
+                  frameH: srcH,
+                  bbox: detection.bbox,
+                  cropRgba: crop.data,
+                  cropW: crop.width,
+                  cropH: crop.height,
+                });
+                const aligned = alignAndCropFace112(frameRgba, srcW, srcH, detection.landmarks);
+                const maskInfo = aligned
+                  ? detectMaskOnCrop(aligned, 112, 112)
+                  : detectMaskOnCrop(crop.data, crop.width, crop.height);
+                let match = { matched: false, candidate: null, bestDistance: 2.0 };
+                if (!spoof.isSpoof && quality.ok && aligned && faceCandidatesRef.current.length > 0) {
+                  const emb = await extractSFaceEmbeddingFromAligned112(aligned);
+                  if (emb) match = matchEmbeddingAgainstCandidates(emb, faceCandidatesRef.current);
+                }
+                evals.push({
+                  track,
+                  quality,
+                  spoof,
+                  match,
+                  wearingMask: maskInfo.hasMask || detection.maskBoosted,
+                });
+              }
+              const { tracks, newlyVerified } = faceTrackerRef.current.resolveFrameDecisions(evals, Date.now());
+              hudTracks = tracks.map((t) => ({
+                bbox: t.bbox,
+                status: t.status,
+                label: `${t.statusLabel}${t.wearingMask ? ' [Khẩu trang]' : ''}`,
+              }));
+              for (const nv of newlyVerified) {
+                const thumbCanvas = document.createElement('canvas');
+                thumbCanvas.width = 160;
+                thumbCanvas.height = 160;
+                const trk = tracks.find((t) => t.id === nv.trackId);
+                let thumb = null;
+                if (trk) {
+                  const [bx, by, bw, bh] = trk.bbox;
+                  thumbCanvas.getContext('2d').drawImage(fCanvas, bx, by, bw, bh, 0, 0, 160, 160);
+                  thumb = thumbCanvas.toDataURL('image/jpeg', 0.8);
+                }
+                logFacepassAudit({
+                  contextType: 'kiosk',
+                  matchedSubjectId: nv.candidate.subjectId,
+                  matchedCode: nv.candidate.code,
+                  decision: 'VERIFIED',
+                  cosineDistance: nv.distance,
+                });
+                handleProcessCodeRef.current?.(nv.candidate.code, {
+                  facePhotoData: thumb,
+                  noteOverride: 'Điểm danh Kiosk Facepass AI',
+                });
+              }
+            }
+
+            // Handle Bridge verified faces
+            if (bridgeAvailRef.current) {
+              for (const ht of hudTracks) {
+                if (ht.status === 'VERIFIED' && ht.match?.code) {
+                  const nowMs = Date.now();
+                  const key = `BR:${ht.match.code}`;
+                  const prev = faceTrackerRef.current.subjectCooldowns.get(key) || 0;
+                  if (nowMs - prev >= 4500) {
+                    faceTrackerRef.current.subjectCooldowns.set(key, nowMs);
+                    handleProcessCodeRef.current?.(ht.match.code, {
+                      noteOverride: 'Điểm danh Kiosk Facepass Bridge',
+                    });
+                  }
+                }
+              }
+            }
+
+            const spoofHit = hudTracks.find((h) => h.status === 'SPOOF');
+            if (spoofHit) {
+              setAlertMsg({ type: 'error', text: spoofHit.label });
+            }
+
+            // Render Kiosk Facepass HUD boxes
+            const hud = faceHudCanvasRef.current;
+            if (hud) {
+              const rect = hud.getBoundingClientRect();
+              const dw = Math.max(1, Math.round(rect.width || srcW));
+              const dh = Math.max(1, Math.round(rect.height || srcH));
+              if (hud.width !== dw || hud.height !== dh) {
+                hud.width = dw;
+                hud.height = dh;
+              }
+              const hctx = hud.getContext('2d');
+              hctx.clearRect(0, 0, dw, dh);
+              const sc = Math.max(dw / srcW, dh / srcH);
+              const ox = (dw - srcW * sc) / 2;
+              const oy = (dh - srcH * sc) / 2;
+              for (const trk of hudTracks) {
+                const [bx, by, bw, bh] = trk.bbox;
+                const x = bx * sc + ox;
+                const y = by * sc + oy;
+                const w = bw * sc;
+                const h = bh * sc;
+                const col =
+                  trk.status === 'VERIFIED'
+                    ? '#10b981'
+                    : trk.status === 'SPOOF'
+                      ? '#ef4444'
+                      : trk.status === 'QUALITY_WAIT'
+                        ? '#f59e0b'
+                        : '#60a5fa';
+                hctx.strokeStyle = col;
+                hctx.lineWidth = 3;
+                hctx.strokeRect(x, y, w, h);
+                hctx.font = '700 12px Inter, sans-serif';
+                const tw = hctx.measureText(trk.label).width;
+                hctx.fillStyle = 'rgba(7, 11, 20, 0.86)';
+                hctx.fillRect(Math.max(4, x), Math.max(4, y - 24), Math.min(dw - 8, tw + 14), 22);
+                hctx.fillStyle = '#f8fafc';
+                hctx.fillText(trk.label, Math.max(10, x + 6), Math.max(19, y - 9));
+              }
+            }
+          } catch (_faceErr) {
+            // Non-blocking frame error
+          } finally {
+            faceBusyRef.current = false;
           }
-        } catch (_) { /* ignore frame dropped */ }
+        })();
       }
     }
     animFrameRef.current = requestAnimationFrame(scanLoop);
@@ -658,37 +905,16 @@ export default function KioskScanner({ onExitKiosk }) {
 
       setUseNativeMjpeg(false);
 
-      // 2. WebRTC Fallback
-      const allDevs = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-      const videoDevs = allDevs.filter(d => d.kind === 'videoinput');
-
-      let targetDevId = null;
-      let workingDevs = [];
-
-      for (const dev of [...videoDevs].reverse()) {
-        try {
-          const testStream = await navigator.mediaDevices.getUserMedia({
-            video: dev.deviceId ? { deviceId: { exact: dev.deviceId } } : true,
-          });
-          testStream.getTracks().forEach(t => t.stop());
-          workingDevs.push(dev);
-          if (!targetDevId) targetDevId = dev.deviceId;
-        } catch (probeErr) {
-          console.warn('Skipping unreadable node:', dev.label || dev.deviceId, probeErr.name);
-        }
-      }
-
-      const available = workingDevs.length > 0 ? workingDevs : videoDevs;
-      setCameraList(available);
-
-      const activeDevId = targetDevId || (available[cameraIndex % available.length]?.deviceId);
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: activeDevId
-          ? { deviceId: { exact: activeDevId }, width: { ideal: 640 }, height: { ideal: 480 } }
-          : { width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
+      // 2. Smart RGB WebRTC Camera Selection (bypasses Windows Phone Link `Ween` & IR sensors)
+      const preferredDevId = cameraList[cameraIndex]?.deviceId || null;
+      const { stream, activeDeviceId, devices } = await openPreferredRgbCamera({
+        preferredDeviceId: preferredDevId,
+        width: 640,
+        height: 480,
+        facingMode: 'user',
       });
+      setCameraList(devices || []);
+      if (activeDeviceId) savePreferredCameraId(activeDeviceId);
 
       streamRef.current = stream;
 
@@ -707,6 +933,7 @@ export default function KioskScanner({ onExitKiosk }) {
       setCameraError(err.name ? `${err.name}: ${err.message}` : (err.message || 'Không thể mở camera. Vui lòng thử lại.'));
       setCameraActive(false);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraIndex, scanLoop, stopScanner]);
 
   const handleNextCamera = () => {
@@ -911,7 +1138,7 @@ export default function KioskScanner({ onExitKiosk }) {
             {/* Native MJPEG Stream (for Raspberry Pi / reTerminal DM) */}
             <img
               ref={mjpegImgRef}
-              src={useNativeMjpeg ? "http://127.0.0.1:5001/stream.mjpg" : ""}
+              src={useNativeMjpeg ? "http://127.0.0.1:5001/stream.mjpg" : undefined}
               alt="Live Scanner Stream"
               crossOrigin="anonymous"
               style={{
@@ -944,8 +1171,68 @@ export default function KioskScanner({ onExitKiosk }) {
               }}
             />
             <canvas ref={canvasRef} style={{ display: 'none' }} />
+            <canvas
+              ref={faceHudCanvasRef}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                pointerEvents: 'none',
+                zIndex: 3,
+              }}
+            />
 
-            {/* Target Reticle Overlay */}
+            {/* Touch Mode Switcher inside Kiosk Camera Header */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: 12,
+                zIndex: 5,
+                display: 'flex',
+                gap: 6,
+                background: 'rgba(7, 11, 20, 0.82)',
+                border: '1px solid rgba(255,255,255,0.14)',
+                borderRadius: 18,
+                padding: 4,
+              }}
+            >
+              {[
+                { id: 'qr', label: 'QR', icon: IconScanner },
+                { id: 'facepass', label: 'Facepass', icon: IconScanFace },
+                { id: 'hybrid', label: 'QR + Mặt', icon: IconUsers },
+              ].map((mOpt) => {
+                const MIcon = mOpt.icon;
+                const active = scanMode === mOpt.id;
+                return (
+                  <button
+                    key={mOpt.id}
+                    id={`btn-kiosk-mode-${mOpt.id}`}
+                    type="button"
+                    onClick={() => setScanMode(mOpt.id)}
+                    style={{
+                      background: active ? '#3b82f6' : 'transparent',
+                      border: 'none',
+                      color: active ? '#ffffff' : 'rgba(255,255,255,0.75)',
+                      padding: '5px 10px',
+                      borderRadius: 14,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <MIcon size={13} /> {mOpt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Target Reticle Overlay (only in QR / Hybrid mode) */}
+            {scanMode !== 'facepass' && (
             <div
               style={{
                 position: 'absolute',
@@ -980,6 +1267,7 @@ export default function KioskScanner({ onExitKiosk }) {
                 />
               </div>
             </div>
+            )}
 
             {/* Error or Retry Overlay */}
             {!cameraActive && (
@@ -1092,8 +1380,18 @@ export default function KioskScanner({ onExitKiosk }) {
                   border: '1px solid rgba(79,156,249,0.2)',
                 }}
               >
-                <IconScanner size={18} color="#4f9cf9" />
-                <span>Hướng mã QR vào camera để điểm danh tự động</span>
+                {scanMode === 'qr' ? (
+                  <IconScanner size={18} color="#4f9cf9" />
+                ) : (
+                  <IconScanFace size={18} color="#4f9cf9" />
+                )}
+                <span>
+                  {scanMode === 'facepass'
+                    ? `Nhìn thẳng vào camera để điểm danh Facepass (${faceCandidates.length} hồ sơ)`
+                    : scanMode === 'hybrid'
+                      ? `Quét mã QR hoặc nhìn camera Facepass để điểm danh (${faceCandidates.length} hồ sơ)`
+                      : 'Hướng mã QR vào camera để điểm danh tự động'}
+                </span>
               </div>
             )}
           </div>

@@ -3,8 +3,11 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../lib/supabaseClient';
 import { useEvents } from '../contexts/EventContext';
 import { useClub } from '../contexts/ClubContext';
+import FacepassScannerPanel from './facepass/FacepassScannerPanel';
+import { buildEventFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../lib/facepass';
 import {
   IconScanner,
+  IconScanFace,
   IconShield,
   IconCheckCircle,
   IconClock,
@@ -477,6 +480,9 @@ function ResultDisplay({ result }) {
 // ─── Main Scanner Component ───────────────────────────────────────────
 export default function ScannerView({ isActive }) {
   const { selectedEventId } = useEvents();
+  const { members } = useClub();
+  const [scanMode, setScanMode] = useState('qr'); // 'qr' | 'facepass'
+  const [faceCandidates, setFaceCandidates] = useState([]);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
   const [cooldown, setCooldown] = useState(false);
@@ -506,8 +512,9 @@ export default function ScannerView({ isActive }) {
     qrRef.current = html5Qr;
 
     try {
+      const qrCamConfig = await resolvePreferredQrCameraConfig(cameraFacing);
       await html5Qr.start(
-        { facingMode: cameraFacing },
+        qrCamConfig,
         {
           fps: 25, // Fluid 25 FPS scanning for instant code recognition
           qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -594,20 +601,31 @@ export default function ScannerView({ isActive }) {
   }, [cameraFacing, startScanner, scanning]);
 
   useEffect(() => {
-    if (!isActive) stopScanner();
-  }, [isActive, stopScanner]);
+    if (!isActive || scanMode !== 'qr') stopScanner();
+  }, [isActive, scanMode, stopScanner]);
+
+  useEffect(() => {
+    if (!isActive && scanMode !== 'facepass') return undefined;
+    let cancelled = false;
+    buildEventFaceCandidates({ selectedEventId, members }).then((list) => {
+      if (!cancelled) setFaceCandidates(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, scanMode, selectedEventId, members]);
 
   useEffect(() => {
     return () => { stopScanner(); };
   }, [stopScanner]);
 
   // ─── Perform check-in ───────────────────────────────────────────────
-  const handleCheckin = async (code) => {
+  const handleCheckin = async (code, scannedBy = 'scanner') => {
     setProcessing(true);
     setResult(null);
 
     try {
-      const res = await performCheckin(code, 'scanner', selectedEventId);
+      const res = await performCheckin(code, scannedBy, selectedEventId);
       setResult(res);
 
       if (res.type === 'success') {
@@ -679,10 +697,11 @@ export default function ScannerView({ isActive }) {
         <div className="scanner-card">
           <div className="scanner-header">
             <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <IconScanner size={16} /> Camera Scanner
+              {scanMode === 'qr' ? <IconScanner size={16} /> : <IconScanFace size={16} />}
+              {scanMode === 'qr' ? 'Camera Quét Mã QR' : 'Camera Facepass AI'}
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
-              {scanning && (
+              {scanMode === 'qr' && scanning && (
                 <span style={{ fontSize: 12, color: '#ef4444', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{
                     width: 8, height: 8, borderRadius: '50%',
@@ -693,7 +712,7 @@ export default function ScannerView({ isActive }) {
                   Đang quét…
                 </span>
               )}
-              {scanning && (
+              {scanMode === 'qr' && scanning && (
                 <button
                   id="btn-switch-camera"
                   className="btn btn-secondary btn-sm"
@@ -707,44 +726,98 @@ export default function ScannerView({ isActive }) {
             </div>
           </div>
 
-          <div style={{ position: 'relative', width: '100%', maxWidth: 460, margin: '0 auto', minHeight: 280, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div id="qr-reader" style={{ width: '100%' }} />
-
-            {!scanning && (
-              <div style={{
-                position: 'absolute', inset: 0,
-                display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center',
-                background: 'rgba(0,0,0,0.6)', borderRadius: 'var(--radius-md)',
-                gap: 12, padding: 24, textAlign: 'center',
-              }}>
-                <div style={{ opacity: 0.6 }}><IconScanner size={48} color="var(--accent-primary)" /></div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
-                  Camera chưa hoạt động
-                </div>
-                <button
-                  id="btn-start-scanner"
-                  className="btn btn-primary btn-lg"
-                  onClick={toggleScanner}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-                >
-                  <IconScanner size={18} /> Bật Camera Quét QR
-                </button>
-              </div>
-            )}
+          {/* Method Toggle: QR / Manual Code vs Facepass AI */}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <button
+              id="btn-event-mode-qr"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'qr' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('qr')}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanner size={14} /> Quét Mã QR
+            </button>
+            <button
+              id="btn-event-mode-facepass"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'facepass' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('facepass')}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanFace size={15} /> Gương Mặt Facepass
+            </button>
           </div>
 
-          {scanning && (
-            <div style={{ marginTop: 12, textAlign: 'center' }}>
-              <button
-                id="btn-stop-scanner"
-                className="btn btn-secondary btn-sm"
-                onClick={toggleScanner}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <IconStop size={13} /> Tắt Camera
-              </button>
-            </div>
+          {scanMode === 'qr' ? (
+            <>
+              <div style={{ position: 'relative', width: '100%', maxWidth: 460, margin: '0 auto', minHeight: 280, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: '#070b14', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div id="qr-reader" style={{ width: '100%' }} />
+
+                {!scanning && (
+                  <div style={{
+                    position: 'absolute', inset: 0,
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center',
+                    background: 'rgba(0,0,0,0.6)', borderRadius: 'var(--radius-md)',
+                    gap: 12, padding: 24, textAlign: 'center',
+                  }}>
+                    <div style={{ opacity: 0.6 }}><IconScanner size={48} color="var(--accent-primary)" /></div>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
+                      Camera chưa hoạt động
+                    </div>
+                    <button
+                      id="btn-start-scanner"
+                      className="btn btn-primary btn-lg"
+                      onClick={toggleScanner}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                    >
+                      <IconScanner size={18} /> Bật Camera Quét QR
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {scanning && (
+                <div style={{ marginTop: 12, textAlign: 'center' }}>
+                  <button
+                    id="btn-stop-scanner"
+                    className="btn btn-secondary btn-sm"
+                    onClick={toggleScanner}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <IconStop size={13} /> Tắt Camera
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <FacepassScannerPanel
+              targetType="event"
+              eventId={selectedEventId}
+              candidates={faceCandidates}
+              active={isActive && scanMode === 'facepass' && !welcomeAttendee}
+              onVerifiedMatch={async ({ candidate, distance, engineMode }) => {
+                if (!candidate?.code) return;
+                await logFacepassAudit({
+                  contextType: 'event_scanner',
+                  targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
+                  matchedSubjectId: candidate.subjectId,
+                  matchedCode: candidate.code,
+                  decision: 'VERIFIED',
+                  cosineDistance: distance,
+                  engineMode: engineMode || 'web_wasm',
+                });
+                await handleCheckin(candidate.code, 'facepass');
+              }}
+              onSpoofAlert={(trk) => {
+                logFacepassAudit({
+                  contextType: 'event_scanner',
+                  targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
+                  decision: 'SPOOF_BLOCKED',
+                  spoofReason: trk?.spoofReason || trk?.statusLabel,
+                });
+              }}
+            />
           )}
         </div>
 

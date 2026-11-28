@@ -1,8 +1,11 @@
-import { useState, useRef } from 'react';
+import { Suspense, lazy, useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, generateMemberCode, calculateMemberAbsenceStats, calculateMemberDiligenceScore, isTeacherMember } from '../../contexts/ClubContext';
+import { buildClubFaceCandidates, getTemplateCounts } from '../../lib/facepass';
+
+const FacepassEnrollmentModal = lazy(() => import('../facepass/FacepassEnrollmentModal'));
 import {
   IconSearch,
   IconTrash,
@@ -12,6 +15,7 @@ import {
   IconUsers,
   IconSchool,
   IconQrCode,
+  IconScanFace,
   IconSave,
   IconDownload,
   IconStar,
@@ -270,6 +274,8 @@ export default function ClubMembersAdmin() {
   const [filterStatus, setFilterStatus] = useState('active');
   const [showAddForm, setShowAddForm] = useState(false);
   const [qrMember, setQrMember] = useState(null);
+  const [faceEnrollMember, setFaceEnrollMember] = useState(null);
+  const [faceCandidatesSnapshot, setFaceCandidatesSnapshot] = useState([]);
   const [editMember, setEditMember] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [msg, setMsg] = useState(null);
@@ -766,15 +772,37 @@ export default function ClubMembersAdmin() {
                       )}
                     </td>
                     <td>
-                      <button
-                        id={`btn-show-qr-${m.id}`}
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setQrMember(m)}
-                        title="Xem mã QR cá nhân"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      >
-                        <IconQrCode size={13} /> Xem QR
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <button
+                          id={`btn-show-qr-${m.id}`}
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setQrMember(m)}
+                          title="Xem mã QR cá nhân"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <IconQrCode size={13} /> QR
+                        </button>
+                        {(() => {
+                          const fpCounts = getTemplateCounts(m.face_descriptor);
+                          const hasFace = fpCounts.total > 0;
+                          return (
+                            <button
+                              id={`btn-facepass-member-${m.id}`}
+                              className={`btn btn-sm ${hasFace ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={async () => {
+                                const cands = await buildClubFaceCandidates(members);
+                                setFaceCandidatesSnapshot(cands);
+                                setFaceEnrollMember(m);
+                              }}
+                              title="Đăng ký / Quản lý khuôn mặt Facepass"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <IconScanFace size={13} />
+                              {hasFace ? `Face (${fpCounts.total})` : 'ĐK Mặt'}
+                            </button>
+                          );
+                        })()}
+                      </div>
                     </td>
                     <td>
                       <div style={{ fontSize: 13 }}>{m.email || '—'}</div>
@@ -813,6 +841,30 @@ export default function ClubMembersAdmin() {
 
       {/* QR Popup */}
       {qrMember && <MemberQRPopup member={qrMember} onClose={() => setQrMember(null)} />}
+
+      {/* Facepass Enrollment Modal */}
+      {faceEnrollMember && (
+        <Suspense fallback={null}>
+          <FacepassEnrollmentModal
+            isOpen={Boolean(faceEnrollMember)}
+            onClose={() => setFaceEnrollMember(null)}
+            subject={{
+              type: 'club_member',
+              id: faceEnrollMember.id,
+              code: faceEnrollMember.member_code,
+              fullName: faceEnrollMember.full_name,
+              subtitle: faceEnrollMember.class_name || 'Thành viên CLB',
+              existingData: faceEnrollMember.face_descriptor,
+              avatarUrl: faceEnrollMember.avatar_url,
+            }}
+            existingCandidates={faceCandidatesSnapshot}
+            onSaved={async () => {
+              await fetchMembers();
+              showToast(`Đã cập nhật dữ liệu Facepass cho "${faceEnrollMember.full_name}".`);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
