@@ -679,12 +679,139 @@ body:has(.nitek-landing) .app-header {
   padding-bottom: 0;
 }
 
-.nitek-project-row--reverse .nitek-project-media {
+.nitek-project-row--reverse .nitek-project-media,
+.nitek-project-row--reverse .nitek-facepass-wrap {
   order: 2;
 }
 
 .nitek-project-row--reverse .nitek-project-copy {
   order: 1;
+}
+
+/* ─── Facepass Showcase & Admin Image Controls ─── */
+.nitek-facepass-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.nitek-facepass-photo-btn {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: 1px solid var(--nitek-line-strong);
+  border-radius: var(--nitek-radius);
+  background: var(--nitek-surface-alt);
+  overflow: hidden;
+  cursor: pointer;
+  display: block;
+  touch-action: pan-y;
+}
+
+.nitek-facepass-photo-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nitek-facepass-photo-btn:hover img {
+  transform: scale(1.025);
+}
+
+.nitek-facepass-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--nitek-line);
+  padding: 4px 0;
+}
+
+.nitek-facepass-tab {
+  min-height: 38px;
+  padding: 6px 2px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--nitek-ink-muted);
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.nitek-facepass-tab:hover {
+  color: var(--nitek-ink-strong);
+}
+
+.nitek-facepass-tab.is-active {
+  border-bottom-color: var(--nitek-blue);
+  color: var(--nitek-ink-strong);
+  font-weight: 600;
+}
+
+.nitek-facepass-admin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+}
+
+.nitek-btn-utility--danger {
+  color: var(--nitek-danger-ink);
+  border-color: var(--nitek-danger-border);
+  background: var(--nitek-danger-bg);
+}
+
+.nitek-btn-utility--danger:hover {
+  border-color: var(--nitek-danger-ink);
+  background: var(--nitek-danger-bg);
+}
+
+.nitek-facepass-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--nitek-blue-ink);
+}
+
+.nitek-facepass-url-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  width: 100%;
+}
+
+.nitek-facepass-url-input,
+.nitek-facepass-label-input {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--nitek-radius-ctrl);
+  border: 1px solid var(--nitek-line-strong);
+  background: var(--nitek-surface);
+  color: var(--nitek-ink-strong);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+
+.nitek-facepass-url-input {
+  flex: 1.5;
+  min-width: 210px;
+}
+
+.nitek-facepass-label-input {
+  flex: 1;
+  min-width: 150px;
+}
+
+.nitek-facepass-url-input:focus,
+.nitek-facepass-label-input:focus {
+  outline: none;
+  border-color: var(--nitek-blue);
 }
 
 .nitek-project-media {
@@ -1583,6 +1710,7 @@ body:has(.nitek-landing) .app-header {
   }
 
   .nitek-project-row--reverse .nitek-project-media,
+  .nitek-project-row--reverse .nitek-facepass-wrap,
   .nitek-project-row--reverse .nitek-project-copy {
     order: initial;
   }
@@ -1721,6 +1849,8 @@ body:has(.nitek-landing) .app-header {
   }
 
   .nitek-cert-input,
+  .nitek-facepass-url-input,
+  .nitek-facepass-label-input,
   .nitek-landing #search-public-club-members {
     font-size: 16px !important;
   }
@@ -1906,6 +2036,7 @@ body:has(.nitek-landing) .app-header {
   }
 
   .nitek-project-row:hover .nitek-parallax-inner > img,
+  .nitek-facepass-photo-btn:hover img,
   .nitek-sheet-frame:hover .nitek-sheet-img,
   .nitek-advisory-poster-btn:hover img,
   .nitek-leader-card:hover .nitek-leader-img {

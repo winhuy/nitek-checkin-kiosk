@@ -30,6 +30,7 @@ import {
   searchCertificates,
 } from '../../lib/certificateClient';
 import { copyToClipboard } from '../../lib/clipboard';
+import { supabase } from '../../lib/supabaseClient';
 import {
   IconArrowUpRight,
   IconAward,
@@ -47,6 +48,7 @@ import {
   IconMail,
   IconMessageSquare,
   IconPin,
+  IconPlus,
   IconQrCode,
   IconSchool,
   IconSearch,
@@ -54,6 +56,7 @@ import {
   IconShieldAlert,
   IconStar,
   IconTrash,
+  IconUpload,
   IconUser,
   IconUsers,
   IconX,
@@ -62,6 +65,9 @@ import '../../styles/nitek-landing.css';
 
 const FANPAGE_URL = 'https://www.facebook.com/profile.php?id=61587560369032';
 const CLUB_EMAIL = 'nitekclub@gmail.com';
+const FACEPASS_SETTING_KEY = 'facepass_project_images';
+const FACEPASS_STORAGE_KEY = 'nitek_facepass_project_images_v1';
+const MAX_FACEPASS_IMAGES = 8;
 const EASE_OUT = [0.16, 1, 0.3, 1];
 const EASE_SETTLE = [0.22, 1, 0.36, 1];
 
@@ -186,15 +192,16 @@ const FEATURED_PROJECTS = [
     ],
   },
   {
-    context: 'Dự án KHKT · Hệ thống cảnh báo & Tự động hóa',
-    title: 'Hệ thống an toàn & tiết kiệm điện tự động cho lớp học',
+    context: 'Thị giác máy tính & Sinh trắc học · Phòng STEM & Lớp học',
+    title: 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
     description:
-      'Ứng dụng ESP32 kết hợp cảm biến chuyển động (PIR), cảm biến khói, cảm biến ánh sáng và module GSM để tự động hóa quản lý điện năng và cảnh báo cháy\u00A0nổ.',
+      'Giải pháp điểm danh tự động thời gian thực do CLB NITEK phát triển, kết hợp phát hiện khuôn mặt YuNet, đối sánh đặc trưng SFace 128 chiều và kiểm tra chống giả mạo đa tầng (ảnh in, màn hình điện thoại) trên thiết bị biên reTerminal DM và nền tảng\u00A0web.',
     image: null,
-    isIotSchematic: true,
+    isFacepassShowcase: true,
     specs: [
-      { key: 'Vi điều khiển', value: 'ESP32 Dual-Core' },
-      { key: 'Cảm biến', value: 'PIR · Khói MQ · Quang trở + GSM' },
+      { key: 'Nhận diện', value: 'YuNet + SFace 128-D (< 200 ms)' },
+      { key: 'Chống giả mạo', value: 'Phổ 2D FFT Moiré & Hồng ngoại NIR' },
+      { key: 'Triển khai', value: 'reTerminal DM · Web & Kiosk Điểm danh' },
     ],
   },
   {
@@ -354,26 +361,89 @@ const DEPARTMENTS = [
   },
 ];
 
-const IOT_STAGES = [
+const FACEPASS_PIPELINE_STAGES = [
   {
-    role: 'Cảm biến đầu vào',
-    title: 'PIR · Khói MQ · Quang trở',
-    sub: 'Giám sát hiện diện, cường độ sáng và khí khói tại phòng học.',
+    title: 'YuNet Face Detector',
+    role: 'Phát hiện khuôn mặt',
+    sub: 'Định vị tọa độ khuôn mặt và 5 điểm mốc quang học theo thời gian thực.',
     isCore: false,
   },
   {
-    role: 'Bộ xử lý trung tâm',
-    title: 'ESP32 Dual-Core',
-    sub: 'Đối chiếu ngưỡng an toàn thời gian thực và điều phối đóng ngắt.',
+    title: 'SFace 128-D Engine',
+    role: 'Đối sánh đặc trưng',
+    sub: 'Trích xuất vector sinh trắc học 128 chiều và khớp danh tính dưới 200 ms.',
     isCore: true,
   },
   {
-    role: 'Cơ cấu chấp hành',
-    title: 'Rơ-le tải & Module GSM',
-    sub: 'Tự động cắt nguồn điện dư và phát cảnh báo cháy nổ khẩn cấp.',
+    title: 'Multi-Tier Anti-Spoof',
+    role: 'Chống giả mạo & Điểm danh',
+    sub: 'Phân tích phổ tần số 2D FFT Moiré và hồng ngoại chặn ảnh in, màn hình điện thoại.',
     isCore: false,
   },
 ];
+
+function parseFacepassImages(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.src === 'string' && item.src.trim())
+      .slice(0, MAX_FACEPASS_IMAGES)
+      .map((item, idx) => ({
+        id: item.id || `fp-${idx}`,
+        src: item.src.trim(),
+        label: String(item.label || '').trim() || `Hình ảnh Facepass ${idx + 1}`,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function compressFacepassImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP).');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không thể đọc dữ liệu ảnh đã chọn.'));
+      el.src = objectUrl;
+    });
+
+    const maxDim = 1280;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const width = Math.max(1, Math.round((img.width || 800) * scale));
+    const height = Math.max(1, Math.round((img.height || 600) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let dataUrl = canvas.toDataURL('image/webp', 0.82);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    }
+
+    const cleanName = String(file.name || '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim();
+
+    return {
+      id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      src: dataUrl,
+      label: cleanName || 'Ảnh thực tế Facepass',
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 function ScrollScrubWord({ word, progress, range }) {
   const lit = useTransform(progress, range, ['0%', '100%']);
@@ -476,10 +546,27 @@ function ScrollParallaxMedia({
   );
 }
 
-function IotArchitectureDiagram({ prefersReduced = false }) {
+function FacepassProjectMedia({
+  images = [],
+  slideIndex = 0,
+  onSelectSlide,
+  onOpenLightbox,
+  prefersReduced = false,
+  isAdminOrReception = false,
+  saving = false,
+  statusMsg = '',
+  onUploadFiles,
+  onAddUrl,
+  onRemoveCurrent,
+}) {
   const [activeStage, setActiveStage] = useState(1);
+  const [showUrlForm, setShowUrlForm] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [labelInput, setLabelInput] = useState('');
   const hasBootedRef = useRef(false);
   const timersRef = useRef([]);
+  const fileInputRef = useRef(null);
+  const touchRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -498,47 +585,201 @@ function IotArchitectureDiagram({ prefersReduced = false }) {
     timersRef.current = [t1, t2, t3];
   };
 
-  return (
-    <motion.div
-      className="nitek-project-media nitek-project-media--diagram"
-      aria-label="Sơ đồ khối hệ thống an toàn và tiết kiệm điện ESP32"
-      onViewportEnter={triggerBootSequence}
-      viewport={{ once: true, amount: 0.25 }}
-    >
-      <div className="nitek-iot-head">
-        <span>Sơ đồ nguyên lý phần cứng</span>
-        <span>Vận hành tự động</span>
-      </div>
+  const hasImages = images.length > 0;
+  const safeIndex = hasImages ? Math.min(slideIndex, images.length - 1) : 0;
+  const currentImg = hasImages ? images[safeIndex] : null;
 
-      <div className="nitek-iot-stages">
-        {IOT_STAGES.map((stage, idx) => {
-          const isActive = activeStage === idx;
-          return (
-            <div
-              key={stage.title}
-              role="button"
-              tabIndex={0}
-              onClick={() => setActiveStage(idx)}
-              onMouseEnter={() => setActiveStage(idx)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setActiveStage(idx);
-                }
-              }}
-              aria-pressed={isActive}
-              className={`nitek-iot-stage ${stage.isCore ? 'nitek-iot-stage--core' : ''} ${
-                isActive ? 'is-active' : ''
-              }`}
-            >
-              <div className="nitek-iot-stage-title">{stage.title}</div>
-              <span className="nitek-iot-stage-label">{stage.role}</span>
-              <div className="nitek-iot-stage-sub">{stage.sub}</div>
+  const handleTouchStart = (e) => {
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    touchRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e) => {
+    const start = touchRef.current;
+    touchRef.current = null;
+    const touch = e.changedTouches?.[0];
+    if (!start || !touch || images.length <= 1) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      onSelectSlide(
+        dx < 0 ? (safeIndex + 1) % images.length : (safeIndex - 1 + images.length) % images.length
+      );
+    }
+  };
+
+  const handleUrlSubmit = async (e) => {
+    e.preventDefault();
+    const ok = await onAddUrl?.(urlInput, labelInput);
+    if (ok) {
+      setUrlInput('');
+      setLabelInput('');
+      setShowUrlForm(false);
+    }
+  };
+
+  return (
+    <div className="nitek-facepass-wrap">
+      {hasImages && currentImg ? (
+        <>
+          <button
+            type="button"
+            className="nitek-facepass-photo-btn"
+            onClick={() => onOpenLightbox?.(safeIndex)}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            aria-label={`Phóng to hình ảnh Facepass: ${currentImg.label}`}
+          >
+            <img src={currentImg.src} alt={currentImg.label || 'Hệ thống điểm danh nhận diện khuôn mặt Facepass'} loading="lazy" />
+          </button>
+
+          {images.length > 1 && (
+            <div className="nitek-facepass-tabs" role="tablist" aria-label="Chọn hình ảnh hệ thống Facepass">
+              {images.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={safeIndex === idx}
+                  className={`nitek-facepass-tab ${safeIndex === idx ? 'is-active' : ''}`}
+                  onClick={() => onSelectSlide(idx)}
+                >
+                  Ảnh {idx + 1}
+                </button>
+              ))}
             </div>
-          );
-        })}
-      </div>
-    </motion.div>
+          )}
+        </>
+      ) : (
+        <motion.div
+          className="nitek-project-media nitek-project-media--diagram"
+          aria-label="Sơ đồ luồng xử lý hệ thống điểm danh nhận diện khuôn mặt Facepass"
+          onViewportEnter={triggerBootSequence}
+          viewport={{ once: true, amount: 0.25 }}
+        >
+          <div className="nitek-iot-head">
+            <span>Luồng xử lý nhận diện sinh trắc học</span>
+            <span>Thời gian thực &lt; 200 ms</span>
+          </div>
+
+          <div className="nitek-iot-stages">
+            {FACEPASS_PIPELINE_STAGES.map((stage, idx) => {
+              const isActive = activeStage === idx;
+              return (
+                <div
+                  key={stage.title}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveStage(idx)}
+                  onMouseEnter={() => setActiveStage(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveStage(idx);
+                    }
+                  }}
+                  aria-pressed={isActive}
+                  className={`nitek-iot-stage ${stage.isCore ? 'nitek-iot-stage--core' : ''} ${
+                    isActive ? 'is-active' : ''
+                  }`}
+                >
+                  <div className="nitek-iot-stage-title">{stage.title}</div>
+                  <span className="nitek-iot-stage-label">{stage.role}</span>
+                  <div className="nitek-iot-stage-sub">{stage.sub}</div>
+                </div>
+              );
+            })}
+          </div>
+        </motion.div>
+      )}
+
+      {isAdminOrReception && (
+        <div className="nitek-facepass-admin">
+          <input
+            ref={fileInputRef}
+            id="input-facepass-project-images"
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = Array.from(e.target.files || []);
+              if (files.length > 0) {
+                onUploadFiles?.(files);
+              }
+              e.target.value = '';
+            }}
+          />
+
+          <button
+            id="btn-add-facepass-image"
+            type="button"
+            className="nitek-btn-utility"
+            disabled={saving || images.length >= MAX_FACEPASS_IMAGES}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <IconUpload size={13} /> Thêm hình ảnh ({images.length}/{MAX_FACEPASS_IMAGES})
+          </button>
+
+          <button
+            type="button"
+            className="nitek-btn-utility"
+            disabled={saving || images.length >= MAX_FACEPASS_IMAGES}
+            onClick={() => setShowUrlForm((v) => !v)}
+          >
+            <IconPlus size={13} /> Dán link ảnh
+          </button>
+
+          {hasImages && (
+            <button
+              type="button"
+              className="nitek-btn-utility nitek-btn-utility--danger"
+              disabled={saving}
+              onClick={() => onRemoveCurrent?.(safeIndex)}
+            >
+              <IconTrash size={13} /> Xóa ảnh đang xem
+            </button>
+          )}
+
+          {(saving || statusMsg) && (
+            <span className="nitek-facepass-status">
+              {saving ? 'Đang lưu & đồng bộ...' : statusMsg}
+            </span>
+          )}
+
+          {showUrlForm && (
+            <form className="nitek-facepass-url-form" onSubmit={handleUrlSubmit}>
+              <input
+                type="url"
+                className="nitek-facepass-url-input"
+                placeholder="Dán đường dẫn ảnh (https://...)"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                required
+              />
+              <input
+                type="text"
+                className="nitek-facepass-label-input"
+                placeholder="Chú thích ngắn (tùy chọn)"
+                value={labelInput}
+                onChange={(e) => setLabelInput(e.target.value)}
+              />
+              <button type="submit" className="nitek-btn-primary nitek-btn-compact" disabled={saving}>
+                Lưu ảnh
+              </button>
+              <button
+                type="button"
+                className="nitek-btn-utility"
+                onClick={() => setShowUrlForm(false)}
+              >
+                Đóng
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -707,6 +948,169 @@ export default function NitekClubLanding({
   const [memberSearch, setMemberSearch] = useState('');
   const [absenceFilterTab, setAbsenceFilterTab] = useState('all');
   const [isAbsenceSectionOpen, setIsAbsenceSectionOpen] = useState(false);
+
+  // Facepass Showcase Images (synced with Supabase system_settings + localStorage fallback)
+  const [facepassImages, setFacepassImages] = useState(() => {
+    try {
+      return parseFacepassImages(localStorage.getItem(FACEPASS_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const [facepassSlideIndex, setFacepassSlideIndex] = useState(0);
+  const [facepassSaving, setFacepassSaving] = useState(false);
+  const [facepassStatusMsg, setFacepassStatusMsg] = useState('');
+  const facepassStatusTimerRef = useRef(null);
+
+  const flashFacepassStatus = (msg) => {
+    if (facepassStatusTimerRef.current) {
+      clearTimeout(facepassStatusTimerRef.current);
+    }
+    setFacepassStatusMsg(msg);
+    if (msg) {
+      facepassStatusTimerRef.current = setTimeout(() => setFacepassStatusMsg(''), 2600);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (facepassStatusTimerRef.current) clearTimeout(facepassStatusTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+
+    supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', FACEPASS_SETTING_KEY)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || !data?.value) return;
+        const parsed = parseFacepassImages(data.value);
+        setFacepassImages(parsed);
+        try {
+          localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
+        } catch {
+          // ignore storage quota errors
+        }
+      });
+
+    const channel = supabase
+      .channel('facepass-project-images-rt')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'system_settings' },
+        (payload) => {
+          if (payload?.new?.key === FACEPASS_SETTING_KEY) {
+            const parsed = parseFacepassImages(payload.new.value);
+            setFacepassImages(parsed);
+            try {
+              localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
+            } catch {
+              // ignore storage quota errors
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const persistFacepassImages = async (nextImages, feedbackLabel = 'Đã lưu & đồng bộ') => {
+    setFacepassImages(nextImages);
+    setFacepassSlideIndex((prev) =>
+      nextImages.length === 0 ? 0 : Math.min(prev, nextImages.length - 1)
+    );
+    try {
+      localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(nextImages));
+    } catch {
+      flashFacepassStatus('Bộ nhớ trình duyệt đã đầy, đang đồng bộ lên máy chủ...');
+    }
+
+    if (!supabase) {
+      flashFacepassStatus(feedbackLabel);
+      return true;
+    }
+
+    setFacepassSaving(true);
+    try {
+      const { error } = await supabase.from('system_settings').upsert({
+        key: FACEPASS_SETTING_KEY,
+        value: JSON.stringify(nextImages),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        flashFacepassStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
+        return false;
+      }
+      flashFacepassStatus(feedbackLabel);
+      return true;
+    } catch {
+      flashFacepassStatus('Đã lưu trên thiết bị');
+      return false;
+    } finally {
+      setFacepassSaving(false);
+    }
+  };
+
+  const handleUploadFacepassFiles = async (files) => {
+    const remainingSlots = MAX_FACEPASS_IMAGES - facepassImages.length;
+    if (remainingSlots <= 0) {
+      flashFacepassStatus(`Tối đa ${MAX_FACEPASS_IMAGES} ảnh.`);
+      return;
+    }
+    setFacepassSaving(true);
+    try {
+      const selected = files.slice(0, remainingSlots);
+      const uploaded = [];
+      for (const file of selected) {
+        const compressed = await compressFacepassImageFile(file);
+        uploaded.push(compressed);
+      }
+      if (uploaded.length > 0) {
+        const nextList = [...facepassImages, ...uploaded];
+        setFacepassSlideIndex(facepassImages.length);
+        await persistFacepassImages(nextList, `Đã thêm ${uploaded.length} hình ảnh`);
+      }
+    } catch (err) {
+      flashFacepassStatus(err?.message || 'Không thể tải ảnh lên.');
+    } finally {
+      setFacepassSaving(false);
+    }
+  };
+
+  const handleAddFacepassUrl = async (rawUrl, rawLabel) => {
+    const cleanUrl = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      flashFacepassStatus('Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://');
+      return false;
+    }
+    if (facepassImages.length >= MAX_FACEPASS_IMAGES) {
+      flashFacepassStatus(`Tối đa ${MAX_FACEPASS_IMAGES} ảnh.`);
+      return false;
+    }
+    const newItem = {
+      id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      src: cleanUrl,
+      label: String(rawLabel || '').trim() || `Hình ảnh Facepass ${facepassImages.length + 1}`,
+    };
+    const nextList = [...facepassImages, newItem];
+    setFacepassSlideIndex(facepassImages.length);
+    await persistFacepassImages(nextList, 'Đã thêm hình ảnh mới');
+    return true;
+  };
+
+  const handleRemoveFacepassImage = async (targetIndex) => {
+    const nextList = facepassImages.filter((_, i) => i !== targetIndex);
+    await persistFacepassImages(nextList, 'Đã xóa ảnh');
+  };
 
   const revealMotion = prefersReduced
     ? {}
@@ -1181,7 +1585,30 @@ export default function NitekClubLanding({
                   parallaxPct={4}
                 />
               ) : (
-                <IotArchitectureDiagram prefersReduced={prefersReduced} />
+                <FacepassProjectMedia
+                  images={facepassImages}
+                  slideIndex={facepassSlideIndex}
+                  onSelectSlide={setFacepassSlideIndex}
+                  onOpenLightbox={(idx) =>
+                    setLightboxState({
+                      items: facepassImages.map((img) => ({
+                        src: img.src,
+                        alt: img.label || 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
+                        context: 'Thị giác máy tính & Sinh trắc học · CLB NITEK',
+                        title: 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
+                        caption: img.label || 'Hình ảnh triển khai thực tế hệ thống Facepass.',
+                      })),
+                      index: idx,
+                    })
+                  }
+                  prefersReduced={prefersReduced}
+                  isAdminOrReception={isAdminOrReception}
+                  saving={facepassSaving}
+                  statusMsg={facepassStatusMsg}
+                  onUploadFiles={handleUploadFacepassFiles}
+                  onAddUrl={handleAddFacepassUrl}
+                  onRemoveCurrent={handleRemoveFacepassImage}
+                />
               )}
 
               <div className="nitek-project-copy">
