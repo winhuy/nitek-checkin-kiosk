@@ -298,12 +298,6 @@ function AnimatedCounter({ value = 0, minDigits = 2 }) {
   return String(display).padStart(minDigits, '0');
 }
 
-function handleSurfacePointerMove(e) {
-  const rect = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-}
-
 function JoinClubModal({ isOpen, onClose }) {
   if (typeof document === 'undefined') return null;
 
@@ -639,7 +633,7 @@ export default function NitekClubLanding({
                     transition={{ duration: 0.25, ease: EASE_OUT }}
                   />
                 )}
-                {item.isCert && <IconAward size={14} color="var(--accent-primary)" />}
+                {item.isCert && <IconAward size={14} />}
                 {item.isMembers && <IconUsers size={14} />}
                 <span>
                   {item.label}
@@ -740,7 +734,7 @@ export default function NitekClubLanding({
               <button
                 id="btn-hero-explore-projects"
                 type="button"
-                className="nitek-btn-outline"
+                className="nitek-btn-contrast"
                 onClick={() => scrollToSection('nitek-projects')}
               >
                 Khám phá dự án <IconArrowUpRight size={15} />
@@ -748,7 +742,7 @@ export default function NitekClubLanding({
               <button
                 id="btn-hero-verify-cert"
                 type="button"
-                className="nitek-btn-amber"
+                className="nitek-btn-outline"
                 onClick={() => scrollToSection('nitek-certificates', true)}
               >
                 <IconAward size={16} /> Tra cứu chứng nhận
@@ -792,20 +786,21 @@ export default function NitekClubLanding({
                   transition={{ duration: 0.35, ease: EASE_OUT }}
                 />
               </AnimatePresence>
-              <div className="nitek-spec-media-overlay">
-                <span className="nitek-spec-media-caption">{currentHeroSlide.caption}</span>
-                <div className="nitek-spec-dots" role="tablist" aria-label="Chọn ảnh CLB NITEK">
-                  {HERO_SLIDES.map((sl, idx) => (
-                    <button
-                      key={sl.caption}
-                      type="button"
-                      aria-label={`Xem ảnh ${idx + 1}: ${sl.caption}`}
-                      aria-selected={heroSlideIndex === idx}
-                      className={`nitek-spec-dot-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
-                      onClick={() => setHeroSlideIndex(idx)}
-                    />
-                  ))}
-                </div>
+            </div>
+
+            <div className="nitek-spec-media-bar">
+              <span className="nitek-spec-media-caption">{currentHeroSlide.caption}</span>
+              <div className="nitek-spec-dots" role="tablist" aria-label="Chọn ảnh CLB NITEK">
+                {HERO_SLIDES.map((sl, idx) => (
+                  <button
+                    key={sl.caption}
+                    type="button"
+                    aria-label={`Xem ảnh ${idx + 1}: ${sl.caption}`}
+                    aria-selected={heroSlideIndex === idx}
+                    className={`nitek-spec-dot-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
+                    onClick={() => setHeroSlideIndex(idx)}
+                  />
+                ))}
               </div>
             </div>
 
@@ -830,7 +825,7 @@ export default function NitekClubLanding({
 
             <div className="nitek-spec-live">
               <div>
-                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: sessionStatus?.color || 'var(--nitek-ink-muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--nitek-blue-ink)' }}>
                   {sessionStatus?.label || 'SINH HOẠT CLB'}
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--nitek-ink-strong)', marginTop: 2 }}>
@@ -871,8 +866,7 @@ export default function NitekClubLanding({
             return (
               <article
                 key={pillar.num}
-                onPointerMove={handleSurfacePointerMove}
-                className="nitek-pillar-card nitek-spotlight-surface"
+                className="nitek-pillar-card"
               >
                 <div className="nitek-pillar-card-head">
                   <div className="nitek-pillar-card-icon">
@@ -911,8 +905,7 @@ export default function NitekClubLanding({
           {FEATURED_PROJECTS.map((proj) => (
             <article
               key={proj.title}
-              onPointerMove={handleSurfacePointerMove}
-              className={`nitek-project-item nitek-spotlight-surface ${proj.featured ? 'nitek-project-item--featured' : ''}`}
+              className={`nitek-project-item ${proj.featured ? 'nitek-project-item--featured' : ''}`}
             >
               {proj.featured ? (
                 <>
@@ -1045,12 +1038,12 @@ export default function NitekClubLanding({
             <article className="nitek-honor-card">
               <div className="nitek-honor-head">
                 <div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-amber)', fontWeight: 700, marginBottom: 4 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-blue-ink)', fontWeight: 700, marginBottom: 4 }}>
                     NĂM HỌC 2026 – 2027
                   </div>
                   <h3 className="nitek-honor-title">Cuộc thi Ý tưởng Sáng tạo KHKT Cấp trường</h3>
                 </div>
-                <IconAward size={20} color="var(--nitek-amber)" />
+                <IconAward size={20} color="var(--nitek-blue-ink)" />
               </div>
 
               <div className="nitek-honor-list">
@@ -1060,7 +1053,13 @@ export default function NitekClubLanding({
                       <div className="nitek-honor-name">{item.name}</div>
                       <div className="nitek-honor-sub">{item.detail}</div>
                     </div>
-                    <span className="nitek-honor-badge nitek-honor-badge--gold">{item.badge}</span>
+                    <span
+                      className={`nitek-honor-badge ${
+                        item.badge === 'Giải Nhất' ? 'nitek-honor-badge--contrast' : 'nitek-honor-badge--cobalt'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1069,12 +1068,12 @@ export default function NitekClubLanding({
             <article className="nitek-honor-card">
               <div className="nitek-honor-head">
                 <div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-cobalt)', fontWeight: 700, marginBottom: 4 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-blue-ink)', fontWeight: 700, marginBottom: 4 }}>
                     NĂM HỌC 2026 – 2027 • 07 THÀNH VIÊN
                   </div>
                   <h3 className="nitek-honor-title">Đội tuyển Học sinh giỏi Cấp Thành phố</h3>
                 </div>
-                <IconStar size={20} color="var(--nitek-cobalt)" />
+                <IconStar size={20} color="var(--nitek-blue-ink)" />
               </div>
 
               <div className="nitek-honor-list">
@@ -1117,7 +1116,7 @@ export default function NitekClubLanding({
               className="nitek-spec-qr-btn"
               style={{ textDecoration: 'none' }}
             >
-              <IconFacebook size={14} color="var(--nitek-cobalt)" /> Xem Fanpage <IconArrowUpRight size={13} />
+              <IconFacebook size={14} color="var(--nitek-blue-ink)" /> Xem Fanpage <IconArrowUpRight size={13} />
             </a>
           </div>
         </div>
@@ -1131,12 +1130,14 @@ export default function NitekClubLanding({
               className="nitek-gallery-card"
               aria-label={`Phóng to ảnh: ${item.title}`}
             >
-              <img
-                src={item.src}
-                alt={item.alt}
-                className="nitek-gallery-img"
-                loading="lazy"
-              />
+              <div className="nitek-gallery-media">
+                <img
+                  src={item.src}
+                  alt={item.alt}
+                  className="nitek-gallery-img"
+                  loading="lazy"
+                />
+              </div>
               <div className="nitek-gallery-caption">
                 <span className="nitek-gallery-tag">{item.tag}</span>
                 <span className="nitek-gallery-title">{item.title}</span>
@@ -1168,8 +1169,7 @@ export default function NitekClubLanding({
           {DEPARTMENTS.map((dept) => (
             <article
               key={dept.code}
-              onPointerMove={handleSurfacePointerMove}
-              className="nitek-org-dept nitek-spotlight-surface"
+              className="nitek-org-dept"
             >
               <div className="nitek-org-head">
                 <div>
@@ -1302,9 +1302,9 @@ export default function NitekClubLanding({
                           borderRadius: 6,
                           fontSize: 11.5,
                           fontWeight: 700,
-                          background: isValid ? 'var(--nitek-emerald-soft)' : 'rgba(239, 68, 68, 0.14)',
-                          color: isValid ? 'var(--nitek-emerald)' : '#f87171',
-                          border: isValid ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)',
+                          background: isValid ? 'var(--nitek-blue-soft)' : 'rgba(220, 38, 38, 0.08)',
+                          color: isValid ? 'var(--nitek-blue-ink)' : '#dc2626',
+                          border: isValid ? '1px solid var(--nitek-blue-border)' : '1px solid rgba(220, 38, 38, 0.22)',
                         }}
                       >
                         {isValid ? <IconCheckCircle size={13} /> : <IconShieldAlert size={13} />}
@@ -1321,7 +1321,7 @@ export default function NitekClubLanding({
                         style={{ fontFamily: 'var(--font-mono)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
                       >
                         {cert.certificate_code}
-                        {copiedCertCode === cert.certificate_code ? <IconCheck size={12} color="#10b981" /> : <IconCopy size={12} />}
+                        {copiedCertCode === cert.certificate_code ? <IconCheck size={12} color="var(--nitek-blue-ink)" /> : <IconCopy size={12} />}
                       </button>
                       <button
                         type="button"
@@ -1335,7 +1335,7 @@ export default function NitekClubLanding({
                       >
                         {copiedCertLink === cert.certificate_code ? (
                           <>
-                            <IconCheck size={12} color="#10b981" /> Đã copy link
+                            <IconCheck size={12} color="var(--nitek-blue-ink)" /> Đã copy link
                           </>
                         ) : (
                           <>
@@ -1348,7 +1348,7 @@ export default function NitekClubLanding({
                     <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--nitek-ink-strong)' }}>
                       {cert.recipient_name}
                     </div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--nitek-cobalt)', marginTop: 4 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--nitek-blue-ink)', marginTop: 4 }}>
                       {cert.program_name}
                     </div>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--nitek-ink-muted)', marginTop: 10 }}>
@@ -1428,9 +1428,9 @@ export default function NitekClubLanding({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 5,
-                  background: sessionStatus.bg,
-                  color: sessionStatus.color,
-                  border: `1px solid ${sessionStatus.border}`,
+                  background: sessionStatus.isOpen ? 'var(--nitek-blue-soft)' : 'var(--nitek-surface-alt)',
+                  color: sessionStatus.isOpen ? 'var(--nitek-blue-ink)' : 'var(--nitek-ink-muted)',
+                  border: sessionStatus.isOpen ? '1px solid var(--nitek-blue-border)' : '1px solid var(--nitek-line-strong)',
                   padding: '3px 10px',
                   borderRadius: 12,
                   fontWeight: 700,
@@ -1438,10 +1438,10 @@ export default function NitekClubLanding({
               >
                 <span
                   style={{
-                    width: 7,
-                    height: 7,
+                    width: 6,
+                    height: 6,
                     borderRadius: '50%',
-                    backgroundColor: sessionStatus.color,
+                    backgroundColor: sessionStatus.isOpen ? 'var(--nitek-blue-ink)' : 'var(--nitek-ink-muted)',
                     display: 'inline-block',
                   }}
                 />
@@ -1450,12 +1450,12 @@ export default function NitekClubLanding({
               {sessionStatus.isOpen && <span className="realtime-dot" style={{ fontSize: 11 }}>LIVE REALTIME</span>}
               {nextSession && (
                 nextSession.is_mandatory === false ? (
-                  <span style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.3)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <IconStar size={12} color="#f59e0b" /> Buổi Tự Nguyện
+                  <span style={{ background: 'var(--nitek-surface-alt)', color: 'var(--nitek-ink-muted)', border: '1px solid var(--nitek-line-strong)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <IconStar size={12} color="var(--nitek-ink-muted)" /> Buổi Tự Nguyện
                   </span>
                 ) : (
-                  <span style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa', border: '1px solid rgba(59,130,246,0.3)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <IconPin size={12} color="#60a5fa" /> Buổi Bắt Buộc
+                  <span style={{ background: 'var(--nitek-blue-soft)', color: 'var(--nitek-blue-ink)', border: '1px solid var(--nitek-blue-border)', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <IconPin size={12} color="var(--nitek-blue-ink)" /> Buổi Bắt Buộc
                   </span>
                 )
               )}
@@ -1496,9 +1496,9 @@ export default function NitekClubLanding({
                 <IconFileText size={16} /> Trạng Thái Các Đơn Xin Báo Vắng Sinh Hoạt ({allAbsenceRequests.length})
               </h3>
               <div style={{ display: 'flex', gap: 8, fontSize: 12, alignItems: 'center' }}>
-                {pendingCount > 0 && <span style={{ color: '#fbbf24', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#fbbf24" /> {pendingCount} chờ duyệt</span>}
-                {approvedCount > 0 && <span style={{ color: '#34d399', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#34d399" /> {approvedCount} đã duyệt</span>}
-                {rejectedCount > 0 && <span style={{ color: '#f87171', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#f87171" /> {rejectedCount} không chấp nhận</span>}
+                {pendingCount > 0 && <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="var(--nitek-ink-muted)" /> {pendingCount} chờ duyệt</span>}
+                {approvedCount > 0 && <span style={{ color: 'var(--nitek-blue-ink)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="var(--nitek-blue-ink)" /> {approvedCount} đã duyệt</span>}
+                {rejectedCount > 0 && <span style={{ color: '#dc2626', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconDot size={8} color="#dc2626" /> {rejectedCount} không chấp nhận</span>}
               </div>
             </div>
 
@@ -1566,11 +1566,11 @@ export default function NitekClubLanding({
                           <div>
                             <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                               <IconUser size={13} color="var(--accent-primary)" /> {req.member?.full_name || 'Thành viên'} ({req.member?.member_code || '—'})
-                              {req.statusKey === 'pending' && <span style={{ color: '#fbbf24', fontSize: 11 }}>• Chờ duyệt</span>}
-                              {req.statusKey === 'approved' && <span style={{ color: '#34d399', fontSize: 11 }}>• Đã duyệt</span>}
-                              {req.statusKey === 'rejected' && <span style={{ color: '#f87171', fontSize: 11 }}>• Không chấp nhận</span>}
+                              {req.statusKey === 'pending' && <span style={{ color: 'var(--nitek-ink-muted)', fontSize: 11 }}>• Chờ duyệt</span>}
+                              {req.statusKey === 'approved' && <span style={{ color: 'var(--nitek-blue-ink)', fontSize: 11 }}>• Đã duyệt</span>}
+                              {req.statusKey === 'rejected' && <span style={{ color: '#dc2626', fontSize: 11 }}>• Không chấp nhận</span>}
                             </div>
-                            <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <div style={{ fontSize: 12, color: 'var(--nitek-ink-muted)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                               <IconMessageSquare size={12} /> Lý do: {req.reason}
                             </div>
                           </div>
@@ -1641,20 +1641,12 @@ export default function NitekClubLanding({
           <button
             id="btn-public-absence-request"
             type="button"
-            className="btn btn-sm"
+            className="nitek-btn-outline"
             onClick={onOpenAbsenceModal}
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
               minHeight: 42,
-              background: '#d97706',
-              border: 'none',
-              color: '#fff',
-              fontWeight: 700,
               padding: '8px 16px',
-              borderRadius: 'var(--radius-md)',
-              cursor: 'pointer',
+              fontSize: 13,
             }}
           >
             <IconFileText size={15} /> Báo Vắng Sinh Hoạt
@@ -1680,19 +1672,10 @@ export default function NitekClubLanding({
               const score = isTeacher
                 ? null
                 : calculateMemberDiligenceScore(m, sessions, allAttendanceRecords);
-              const scoreBg =
-                score < 0
-                  ? 'rgba(239,68,68,0.15)'
-                  : score < 5
-                    ? 'rgba(245,158,11,0.15)'
-                    : 'rgba(16,185,129,0.15)';
-              const scoreColor = score < 0 ? '#ef4444' : score < 5 ? '#f59e0b' : '#10b981';
-              const scoreBorder =
-                score < 0
-                  ? 'rgba(239,68,68,0.4)'
-                  : score < 5
-                    ? 'rgba(245,158,11,0.3)'
-                    : 'rgba(16,185,129,0.3)';
+              const isNegativeScore = !isTeacher && score < 0;
+              const scoreBg = isNegativeScore ? 'rgba(220, 38, 38, 0.08)' : 'var(--nitek-surface-alt)';
+              const scoreColor = isNegativeScore ? '#dc2626' : 'var(--nitek-ink-strong)';
+              const scoreBorder = isNegativeScore ? 'rgba(220, 38, 38, 0.2)' : 'var(--nitek-line-strong)';
 
               return (
                 <div key={m.id} className="public-member-row">
@@ -1703,7 +1686,7 @@ export default function NitekClubLanding({
                     <div className="public-member-name">{m.full_name}</div>
                     {m.class_name && (
                       <span className="public-member-class">
-                        <IconSchool size={11} color="var(--accent-primary)" /> {m.class_name}
+                        <IconSchool size={11} color="var(--nitek-blue-ink)" /> {m.class_name}
                       </span>
                     )}
                   </div>
@@ -1711,9 +1694,9 @@ export default function NitekClubLanding({
                   {isTeacher ? (
                     <span
                       style={{
-                        background: 'rgba(59,130,246,0.15)',
-                        color: '#60a5fa',
-                        border: '1px solid rgba(59,130,246,0.3)',
+                        background: 'var(--nitek-blue-soft)',
+                        color: 'var(--nitek-blue-ink)',
+                        border: '1px solid var(--nitek-blue-border)',
                         padding: '3px 10px',
                         borderRadius: 12,
                         fontSize: 12,
@@ -1744,7 +1727,7 @@ export default function NitekClubLanding({
                         marginRight: 10,
                       }}
                     >
-                      <IconStar size={13} /> {score > 0 ? `+${score}` : score}đ
+                      <IconStar size={12} color={isNegativeScore ? '#dc2626' : 'var(--nitek-blue-ink)'} /> {score > 0 ? `+${score}` : score}đ
                     </span>
                   )}
 
@@ -1873,7 +1856,7 @@ export default function NitekClubLanding({
                     boxShadow: '0 28px 80px rgba(0, 0, 0, 0.65)',
                   }}
                 >
-                  <div style={{ position: 'relative', background: '#020617' }}>
+                  <div style={{ position: 'relative', background: '#090a0d' }}>
                     <img
                       src={GALLERY_ITEMS[lightboxIndex].src}
                       alt={GALLERY_ITEMS[lightboxIndex].alt}
@@ -1891,7 +1874,7 @@ export default function NitekClubLanding({
                         height: 36,
                         borderRadius: '50%',
                         border: '1px solid rgba(255,255,255,0.2)',
-                        background: 'rgba(15,23,42,0.75)',
+                        background: 'rgba(9, 10, 13, 0.84)',
                         color: '#ffffff',
                         display: 'inline-flex',
                         alignItems: 'center',
