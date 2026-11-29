@@ -70,6 +70,9 @@ const CLUB_EMAIL = 'nitekclub@gmail.com';
 const FACEPASS_SETTING_KEY = 'facepass_project_images';
 const FACEPASS_STORAGE_KEY = 'nitek_facepass_project_images_v1';
 const MAX_FACEPASS_IMAGES = 8;
+const HERO_SLIDES_SETTING_KEY = 'hero_background_slides';
+const HERO_SLIDES_STORAGE_KEY = 'nitek_hero_background_slides_v1';
+const HERO_AUTO_INTERVAL_MS = 7000;
 const HONOREES_SETTING_KEY = 'honored_member_posters';
 const HONOREES_STORAGE_KEY = 'nitek_honored_member_posters_v1';
 const MAX_HONOREE_POSTERS = 4;
@@ -87,18 +90,21 @@ const SECTION_NAV_ITEMS = [
   { id: 'nitek-members', label: 'Thành viên', isMembers: true },
 ];
 
-const HERO_SLIDES = [
+const DEFAULT_HERO_SLIDES = [
   {
+    id: 'hero-slide-1',
     src: nitekFullTeamImg,
     alt: 'Tập thể thành viên và Ban Cố vấn CLB Robotics & IoT NITEK tại Phòng STEM THPT Nguyễn Huệ',
     caption: 'Tập thể CLB NITEK',
   },
   {
+    id: 'hero-slide-2',
     src: vexRobotCloseupImg,
     alt: 'Robot VEX IQ do CLB NITEK chế tạo và lập trình trên sân thi đấu',
     caption: 'VEX IQ Basebot tự hành',
   },
   {
+    id: 'hero-slide-3',
     src: stemLabLectureImg,
     alt: 'Hướng dẫn lập trình Robotics VEXcode tại CLB NITEK',
     caption: 'Thực hành VEXcode IQ',
@@ -431,6 +437,34 @@ function parseHonorees(raw) {
       }));
   } catch {
     return [];
+  }
+}
+
+function parseHeroSlides(raw) {
+  if (!raw) return DEFAULT_HERO_SLIDES;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_HERO_SLIDES;
+    return DEFAULT_HERO_SLIDES.map((fallback, idx) => {
+      const item = parsed[idx];
+      if (!item || typeof item !== 'object') return fallback;
+      const src = typeof item.src === 'string' ? item.src.trim() : '';
+      const isValidSrc =
+        src.startsWith('https://') ||
+        src.startsWith('http://') ||
+        src.startsWith('/') ||
+        src.startsWith('data:image/');
+      const caption = String(item.caption || '').trim() || fallback.caption;
+      const alt = String(item.alt || '').trim() || fallback.alt;
+      return {
+        id: fallback.id,
+        src: isValidSrc ? src : fallback.src,
+        caption,
+        alt,
+      };
+    });
+  } catch {
+    return DEFAULT_HERO_SLIDES;
   }
 }
 
@@ -1018,6 +1052,22 @@ export default function NitekClubLanding({
   const honoreeFileInputRef = useRef(null);
   const honoreeStatusTimerRef = useRef(null);
 
+  // Hero Background Slides (3 slides, 7s smooth crossfade + Admin customization)
+  const [heroSlides, setHeroSlides] = useState(() => {
+    try {
+      return parseHeroSlides(localStorage.getItem(HERO_SLIDES_STORAGE_KEY));
+    } catch {
+      return DEFAULT_HERO_SLIDES;
+    }
+  });
+  const [showHeroAdminEditor, setShowHeroAdminEditor] = useState(false);
+  const [heroSlidesSaving, setHeroSlidesSaving] = useState(false);
+  const [heroSlidesStatusMsg, setHeroSlidesStatusMsg] = useState('');
+  const [heroUrlInputs, setHeroUrlInputs] = useState(['', '', '']);
+  const [openHeroUrlSlot, setOpenHeroUrlSlot] = useState(null);
+  const heroFileInputRefs = useRef([]);
+  const heroStatusTimerRef = useRef(null);
+
   const flashFacepassStatus = (msg) => {
     if (facepassStatusTimerRef.current) {
       clearTimeout(facepassStatusTimerRef.current);
@@ -1038,12 +1088,34 @@ export default function NitekClubLanding({
     }
   };
 
+  const flashHeroStatus = (msg) => {
+    if (heroStatusTimerRef.current) {
+      clearTimeout(heroStatusTimerRef.current);
+    }
+    setHeroSlidesStatusMsg(msg);
+    if (msg) {
+      heroStatusTimerRef.current = setTimeout(() => setHeroSlidesStatusMsg(''), 2600);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (facepassStatusTimerRef.current) clearTimeout(facepassStatusTimerRef.current);
       if (honoreeStatusTimerRef.current) clearTimeout(honoreeStatusTimerRef.current);
+      if (heroStatusTimerRef.current) clearTimeout(heroStatusTimerRef.current);
     };
   }, []);
+
+  // Auto-advance the 3 hero background slides smoothly every 7s; resets after manual selection and pauses while editing
+  useEffect(() => {
+    if (prefersReduced || showHeroAdminEditor || heroSlides.length <= 1) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setHeroSlideIndex((prev) => (prev + 1) % heroSlides.length);
+    }, HERO_AUTO_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [heroSlideIndex, heroSlides.length, prefersReduced, showHeroAdminEditor]);
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -1052,11 +1124,19 @@ export default function NitekClubLanding({
     supabase
       .from('system_settings')
       .select('key, value')
-      .in('key', [FACEPASS_SETTING_KEY, HONOREES_SETTING_KEY])
+      .in('key', [HERO_SLIDES_SETTING_KEY, FACEPASS_SETTING_KEY, HONOREES_SETTING_KEY])
       .then(({ data, error }) => {
         if (!active || error || !Array.isArray(data)) return;
         for (const row of data) {
-          if (row.key === FACEPASS_SETTING_KEY && row.value) {
+          if (row.key === HERO_SLIDES_SETTING_KEY && row.value) {
+            const parsedSlides = parseHeroSlides(row.value);
+            setHeroSlides(parsedSlides);
+            try {
+              localStorage.setItem(HERO_SLIDES_STORAGE_KEY, JSON.stringify(parsedSlides));
+            } catch {
+              // ignore quota errors
+            }
+          } else if (row.key === FACEPASS_SETTING_KEY && row.value) {
             const parsed = parseFacepassImages(row.value);
             setFacepassImages(parsed);
             try {
@@ -1083,7 +1163,15 @@ export default function NitekClubLanding({
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
           const key = payload?.new?.key;
-          if (key === FACEPASS_SETTING_KEY) {
+          if (key === HERO_SLIDES_SETTING_KEY) {
+            const parsedSlides = parseHeroSlides(payload.new.value);
+            setHeroSlides(parsedSlides);
+            try {
+              localStorage.setItem(HERO_SLIDES_STORAGE_KEY, JSON.stringify(parsedSlides));
+            } catch {
+              // ignore quota errors
+            }
+          } else if (key === FACEPASS_SETTING_KEY) {
             const parsed = parseFacepassImages(payload.new.value);
             setFacepassImages(parsed);
             try {
@@ -1312,6 +1400,124 @@ export default function NitekClubLanding({
     await persistHonorees(nextList, 'Đã xóa poster vinh danh');
   };
 
+  const persistHeroSlides = async (nextSlides, feedbackLabel = 'Đã lưu & đồng bộ 3 ảnh nền') => {
+    const normalized = parseHeroSlides(nextSlides);
+    setHeroSlides(normalized);
+    try {
+      localStorage.setItem(HERO_SLIDES_STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      flashHeroStatus('Bộ nhớ trình duyệt đã đầy, đang đồng bộ lên máy chủ...');
+    }
+
+    if (!supabase) {
+      flashHeroStatus(feedbackLabel);
+      return true;
+    }
+
+    setHeroSlidesSaving(true);
+    try {
+      const { error } = await supabase.from('system_settings').upsert({
+        key: HERO_SLIDES_SETTING_KEY,
+        value: JSON.stringify(normalized),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        flashHeroStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
+        return false;
+      }
+      flashHeroStatus(feedbackLabel);
+      return true;
+    } catch {
+      flashHeroStatus('Đã lưu trên thiết bị');
+      return false;
+    } finally {
+      setHeroSlidesSaving(false);
+    }
+  };
+
+  const handleUploadHeroSlideFile = async (slotIdx, file) => {
+    if (!file) return;
+    setHeroSlidesSaving(true);
+    try {
+      const fallback = DEFAULT_HERO_SLIDES[slotIdx] || DEFAULT_HERO_SLIDES[0];
+      const compressed = await compressFacepassImageFile(
+        file,
+        1600,
+        0.84,
+        fallback.caption
+      );
+      const nextSlides = heroSlides.map((slide, idx) =>
+        idx === slotIdx
+          ? {
+              ...slide,
+              src: compressed.src,
+              alt: `Ảnh nền ${idx + 1}: ${slide.caption || compressed.label}`,
+            }
+          : slide
+      );
+      setHeroSlideIndex(slotIdx);
+      await persistHeroSlides(nextSlides, `Đã cập nhật ảnh nền 0${slotIdx + 1}`);
+    } catch (err) {
+      flashHeroStatus(err?.message || 'Không thể tải ảnh nền lên.');
+    } finally {
+      setHeroSlidesSaving(false);
+    }
+  };
+
+  const handleApplyHeroSlideUrl = async (slotIdx, e) => {
+    e.preventDefault();
+    const cleanUrl = String(heroUrlInputs[slotIdx] || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      flashHeroStatus('Đường dẫn ảnh nền phải bắt đầu bằng http:// hoặc https://');
+      return;
+    }
+    const nextSlides = heroSlides.map((slide, idx) =>
+      idx === slotIdx
+        ? {
+            ...slide,
+            src: cleanUrl,
+            alt: `Ảnh nền ${idx + 1}: ${slide.caption}`,
+          }
+        : slide
+    );
+    setHeroUrlInputs((prev) => prev.map((v, i) => (i === slotIdx ? '' : v)));
+    setOpenHeroUrlSlot(null);
+    setHeroSlideIndex(slotIdx);
+    await persistHeroSlides(nextSlides, `Đã cập nhật ảnh nền 0${slotIdx + 1}`);
+  };
+
+  const handleHeroCaptionChange = (slotIdx, value) => {
+    setHeroSlides((prev) =>
+      prev.map((slide, idx) => (idx === slotIdx ? { ...slide, caption: value } : slide))
+    );
+  };
+
+  const handleSaveHeroCaptions = async () => {
+    const cleaned = heroSlides.map((slide, idx) => {
+      const cap = String(slide.caption || '').trim() || DEFAULT_HERO_SLIDES[idx].caption;
+      return {
+        ...slide,
+        caption: cap,
+        alt: `Ảnh nền ${idx + 1}: ${cap}`,
+      };
+    });
+    await persistHeroSlides(cleaned, 'Đã lưu chú thích 3 ảnh nền');
+  };
+
+  const handleResetHeroSlide = async (slotIdx) => {
+    const fallback = DEFAULT_HERO_SLIDES[slotIdx] || DEFAULT_HERO_SLIDES[0];
+    const nextSlides = heroSlides.map((slide, idx) => (idx === slotIdx ? fallback : slide));
+    setHeroSlideIndex(slotIdx);
+    await persistHeroSlides(nextSlides, `Đã khôi phục ảnh nền 0${slotIdx + 1} mặc định`);
+  };
+
+  const handleResetAllHeroSlides = async () => {
+    setOpenHeroUrlSlot(null);
+    setHeroUrlInputs(['', '', '']);
+    setHeroSlideIndex(0);
+    await persistHeroSlides(DEFAULT_HERO_SLIDES, 'Đã khôi phục cả 3 ảnh nền mặc định');
+  };
+
   const revealMotion = prefersReduced
     ? {}
     : {
@@ -1437,8 +1643,8 @@ export default function NitekClubLanding({
     if (Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       setHeroSlideIndex((prev) =>
         dx < 0
-          ? (prev + 1) % HERO_SLIDES.length
-          : (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length
+          ? (prev + 1) % heroSlides.length
+          : (prev - 1 + heroSlides.length) % heroSlides.length
       );
     }
   };
@@ -1515,7 +1721,7 @@ export default function NitekClubLanding({
     absenceFilterTab === 'all' ? true : r.statusKey === absenceFilterTab
   );
 
-  const currentHeroSlide = HERO_SLIDES[heroSlideIndex] || HERO_SLIDES[0];
+  const currentHeroSlide = heroSlides[heroSlideIndex] || heroSlides[0] || DEFAULT_HERO_SLIDES[0];
 
   // Keyboard navigation for photo lightbox
   useEffect(() => {
@@ -1562,16 +1768,16 @@ export default function NitekClubLanding({
             className="nitek-hero-bg-layer"
             style={prefersReduced ? undefined : { y: heroParallaxY }}
           >
-            <AnimatePresence mode="wait">
+            <AnimatePresence initial={false}>
               <motion.img
-                key={currentHeroSlide.caption}
+                key={`${heroSlideIndex}-${currentHeroSlide.src.slice(-24)}`}
                 src={currentHeroSlide.src}
                 alt={currentHeroSlide.alt}
                 className="nitek-hero-bg-img"
-                initial={prefersReduced ? false : { opacity: 0.4 }}
-                animate={{ opacity: 1 }}
-                exit={prefersReduced ? undefined : { opacity: 0.4 }}
-                transition={{ duration: 0.32, ease: EASE_OUT }}
+                initial={prefersReduced ? false : { opacity: 0, scale: 1.035 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={prefersReduced ? undefined : { opacity: 0 }}
+                transition={{ duration: 1.15, ease: EASE_SETTLE }}
               />
             </AnimatePresence>
           </motion.div>
@@ -1622,9 +1828,9 @@ export default function NitekClubLanding({
 
         <div className="nitek-hero-ledger">
           <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh nền CLB NITEK">
-            {HERO_SLIDES.map((sl, idx) => (
+            {heroSlides.map((sl, idx) => (
               <button
-                key={sl.caption}
+                key={sl.id}
                 type="button"
                 role="tab"
                 aria-selected={heroSlideIndex === idx}
@@ -1652,8 +1858,194 @@ export default function NitekClubLanding({
             >
               Lấy mã QR điểm danh <IconArrowUpRight size={14} />
             </button>
+            {isAdminOrReception && (
+              <button
+                id="btn-toggle-hero-slides-admin"
+                type="button"
+                className="nitek-btn-outline nitek-btn-compact"
+                aria-expanded={showHeroAdminEditor}
+                aria-controls="nitek-hero-admin-panel"
+                onClick={() => setShowHeroAdminEditor((prev) => !prev)}
+              >
+                <IconSettings size={14} />
+                <span>{showHeroAdminEditor ? 'Đóng chỉnh sửa nền' : 'Đổi 3 ảnh nền'}</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {isAdminOrReception && showHeroAdminEditor && (
+          <div id="nitek-hero-admin-panel" className="nitek-hero-admin-wrap">
+            <div className="nitek-hero-admin-head">
+              <div className="nitek-hero-admin-title-group">
+                <h2 className="nitek-hero-admin-title">
+                  Quản trị 3 ảnh nền đầu trang (chuyển mượt mỗi 7 giây)
+                </h2>
+                {heroSlidesStatusMsg && (
+                  <span className="nitek-hero-admin-status" role="status" aria-live="polite">
+                    {heroSlidesStatusMsg}
+                  </span>
+                )}
+              </div>
+
+              <div className="nitek-hero-admin-head-actions">
+                <button
+                  type="button"
+                  className="nitek-btn-primary nitek-btn-compact"
+                  disabled={heroSlidesSaving}
+                  onClick={handleSaveHeroCaptions}
+                >
+                  <IconCheck size={14} />
+                  <span>{heroSlidesSaving ? 'Đang lưu...' : 'Lưu chú thích 3 ảnh'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="nitek-btn-outline nitek-btn-compact"
+                  disabled={heroSlidesSaving}
+                  onClick={handleResetAllHeroSlides}
+                >
+                  <IconTrash size={14} />
+                  <span>Khôi phục cả 3 mặc định</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="nitek-hero-admin-grid">
+              {heroSlides.map((slide, idx) => {
+                const defaultSlide = DEFAULT_HERO_SLIDES[idx];
+                const isCustom =
+                  slide.src !== defaultSlide.src || slide.caption !== defaultSlide.caption;
+                const isActive = heroSlideIndex === idx;
+                return (
+                  <div
+                    key={slide.id}
+                    className={`nitek-hero-admin-slot ${isActive ? 'is-active' : ''}`}
+                  >
+                    <div className="nitek-hero-admin-slot-head">
+                      <button
+                        type="button"
+                        className="nitek-hero-admin-slot-select"
+                        onClick={() => setHeroSlideIndex(idx)}
+                      >
+                        Ảnh nền 0{idx + 1}
+                        {isActive ? ' · Đang xem' : ''}
+                      </button>
+                      {isCustom && (
+                        <button
+                          type="button"
+                          className="nitek-hero-admin-slot-reset"
+                          disabled={heroSlidesSaving}
+                          onClick={() => handleResetHeroSlide(idx)}
+                        >
+                          Mặc định
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="nitek-hero-admin-thumb"
+                      onClick={() => setHeroSlideIndex(idx)}
+                      aria-label={`Xem trước ảnh nền ${idx + 1}: ${slide.caption}`}
+                    >
+                      <img src={slide.src} alt={slide.alt} />
+                    </button>
+
+                    <label className="nitek-hero-admin-field">
+                      <span className="nitek-hero-admin-label">Chú thích tab 0{idx + 1}</span>
+                      <input
+                        type="text"
+                        className="nitek-hero-admin-input"
+                        value={slide.caption}
+                        maxLength={48}
+                        placeholder={defaultSlide.caption}
+                        onChange={(e) => handleHeroCaptionChange(idx, e.target.value)}
+                      />
+                    </label>
+
+                    <input
+                      ref={(el) => {
+                        heroFileInputRefs.current[idx] = el;
+                      }}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) {
+                          handleUploadHeroSlideFile(idx, file);
+                        }
+                      }}
+                    />
+
+                    <div className="nitek-hero-admin-slot-actions">
+                      <button
+                        type="button"
+                        className="nitek-btn-outline nitek-btn-compact"
+                        disabled={heroSlidesSaving}
+                        onClick={() => heroFileInputRefs.current[idx]?.click()}
+                      >
+                        <IconUpload size={14} />
+                        <span>Tải ảnh lên</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="nitek-btn-outline nitek-btn-compact"
+                        disabled={heroSlidesSaving}
+                        onClick={() =>
+                          setOpenHeroUrlSlot((prev) => (prev === idx ? null : idx))
+                        }
+                      >
+                        <IconPlus size={14} />
+                        <span>Dán URL</span>
+                      </button>
+                    </div>
+
+                    {openHeroUrlSlot === idx && (
+                      <form
+                        className="nitek-hero-admin-url-form"
+                        onSubmit={(e) => handleApplyHeroSlideUrl(idx, e)}
+                      >
+                        <input
+                          type="url"
+                          className="nitek-hero-admin-input"
+                          value={heroUrlInputs[idx] || ''}
+                          placeholder="https://example.com/anh-nen.jpg"
+                          required
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setHeroUrlInputs((prev) =>
+                              prev.map((item, i) => (i === idx ? val : item))
+                            );
+                          }}
+                        />
+                        <div className="nitek-hero-admin-url-actions">
+                          <button
+                            type="submit"
+                            className="nitek-btn-primary nitek-btn-compact"
+                            disabled={heroSlidesSaving}
+                          >
+                            <IconCheck size={14} />
+                            <span>Áp dụng</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="nitek-btn-outline nitek-btn-compact"
+                            onClick={() => setOpenHeroUrlSlot(null)}
+                          >
+                            <IconX size={14} />
+                            <span>Hủy</span>
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </motion.section>
 
       {/* Editorial Section Index Bar */}
