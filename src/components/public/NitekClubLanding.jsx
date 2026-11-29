@@ -40,17 +40,14 @@ import {
   IconChevronUp,
   IconClock,
   IconCopy,
-  IconCpu,
   IconDot,
   IconFacebook,
   IconFileText,
-  IconLayers3D,
   IconMapPin,
   IconMail,
   IconMessageSquare,
   IconPin,
   IconQrCode,
-  IconRobot,
   IconSchool,
   IconSearch,
   IconSettings,
@@ -72,7 +69,7 @@ const SECTION_NAV_ITEMS = [
   { id: 'nitek-pillars', label: 'Lĩnh vực' },
   { id: 'nitek-projects', label: 'Dự án' },
   { id: 'nitek-achievements', label: 'Thành tích' },
-  { id: 'nitek-gallery', label: 'Hình ảnh' },
+  { id: 'nitek-gallery', label: 'Tư liệu ảnh' },
   { id: 'nitek-team', label: 'Tổ chức' },
   { id: 'nitek-certificates', label: 'Chứng nhận', isCert: true },
   { id: 'nitek-members', label: 'Thành viên', isMembers: true },
@@ -156,21 +153,18 @@ const GALLERY_ITEMS = [
 const TECHNICAL_PILLARS = [
   {
     title: 'Robotics',
-    icon: IconRobot,
     description:
       'Lắp ráp và lập trình robot tự hành (VEX IQ Basebot 2.0), ứng dụng cảm biến quang học, cảm biến khoảng cách và thuật toán điều\u00A0khiển.',
     tags: ['VEX IQ Basebot 2.0', 'Cảm biến quang học', 'Điều khiển tự hành'],
   },
   {
     title: 'IoT & Điện tử ứng dụng',
-    icon: IconCpu,
     description:
       'Nghiên cứu, thiết kế mạch và lập trình vi điều khiển (ESP32, Arduino) cho các hệ thống tự động hóa thông\u00A0minh.',
     tags: ['ESP32 & Arduino', 'Mạch cảm biến', 'Tự động hóa'],
   },
   {
     title: 'Chế tạo số',
-    icon: IconLayers3D,
     description:
       'Thiết kế mô hình 3D, in 3D đa màu, cắt hoặc khắc Laser và gia công CNC để hoàn thiện phần cứng sản\u00A0phẩm.',
     tags: ['Thiết kế 3D CAD', 'In 3D đa màu', 'Laser & CNC'],
@@ -360,53 +354,23 @@ const DEPARTMENTS = [
   },
 ];
 
-function AnimatedCounter({ value = 0, minDigits = 2 }) {
-  const prefersReduced = useReducedMotion();
-  const [display, setDisplay] = useState(value);
-
-  useEffect(() => {
-    const target = Number(value) || 0;
-    if (prefersReduced || target <= 0) {
-      setDisplay(target);
-      return undefined;
-    }
-    const duration = 680;
-    const startTime = performance.now();
-    let frameId = 0;
-
-    const step = (now) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(target * eased));
-      if (progress < 1) {
-        frameId = requestAnimationFrame(step);
-      }
-    };
-
-    frameId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frameId);
-  }, [value, prefersReduced]);
-
-  return String(display).padStart(minDigits, '0');
-}
-
 const IOT_STAGES = [
   {
-    label: '01 · Đầu vào',
+    role: 'Cảm biến đầu vào',
     title: 'PIR · Khói MQ · Quang trở',
-    sub: 'Giám sát hiện diện, ánh sáng và khí khói lớp học.',
+    sub: 'Giám sát hiện diện, cường độ sáng và khí khói tại phòng học.',
     isCore: false,
   },
   {
-    label: '02 · Trung tâm',
+    role: 'Bộ xử lý trung tâm',
     title: 'ESP32 Dual-Core',
-    sub: 'Xử lý tín hiệu thời gian thực và điều phối ngưỡng an toàn.',
+    sub: 'Đối chiếu ngưỡng an toàn thời gian thực và điều phối đóng ngắt.',
     isCore: true,
   },
   {
-    label: '03 · Phản hồi',
-    title: 'Rơ-le & Module GSM',
-    sub: 'Tự động ngắt tải điện thừa và gửi cảnh báo khẩn cấp.',
+    role: 'Cơ cấu chấp hành',
+    title: 'Rơ-le tải & Module GSM',
+    sub: 'Tự động cắt nguồn điện dư và phát cảnh báo cháy nổ khẩn cấp.',
     isCore: false,
   },
 ];
@@ -542,8 +506,8 @@ function IotArchitectureDiagram({ prefersReduced = false }) {
       viewport={{ once: true, amount: 0.25 }}
     >
       <div className="nitek-iot-head">
-        <span>KHKT // HARDWARE TOPOLOGY</span>
-        <span>24/7 MONITOR</span>
+        <span>Sơ đồ nguyên lý phần cứng</span>
+        <span>Vận hành tự động</span>
       </div>
 
       <div className="nitek-iot-stages">
@@ -551,7 +515,7 @@ function IotArchitectureDiagram({ prefersReduced = false }) {
           const isActive = activeStage === idx;
           return (
             <div
-              key={stage.label}
+              key={stage.title}
               role="button"
               tabIndex={0}
               onClick={() => setActiveStage(idx)}
@@ -567,8 +531,8 @@ function IotArchitectureDiagram({ prefersReduced = false }) {
                 isActive ? 'is-active' : ''
               }`}
             >
-              <span className="nitek-iot-stage-label">{stage.label}</span>
               <div className="nitek-iot-stage-title">{stage.title}</div>
+              <span className="nitek-iot-stage-label">{stage.role}</span>
               <div className="nitek-iot-stage-sub">{stage.sub}</div>
             </div>
           );
@@ -968,9 +932,17 @@ export default function NitekClubLanding({
 
   return (
     <div className="nitek-landing">
-      {/* Sticky Minimal Navigation Rail */}
-      <nav className="nitek-anchor-bar" aria-label="Điều hướng trang CLB NITEK">
-        <div ref={navLinksRef} className="nitek-anchor-links">
+      {!prefersReduced && (
+        <motion.div
+          className="nitek-viewport-progress"
+          style={{ scaleX: smoothScrollProgress }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Editorial Section Index Bar */}
+      <nav className="nitek-index-bar" aria-label="Mục lục trang CLB NITEK">
+        <div ref={navLinksRef} className="nitek-index-links">
           {SECTION_NAV_ITEMS.map((item) => {
             const isActive = activeNavSection === item.id;
             return (
@@ -978,22 +950,20 @@ export default function NitekClubLanding({
                 key={item.id}
                 data-nav-id={item.id}
                 type="button"
-                className={`nitek-anchor-btn ${isActive ? 'is-active' : ''}`}
+                className={`nitek-index-btn ${isActive ? 'is-active' : ''}`}
                 onClick={() => scrollToSection(item.id, Boolean(item.isCert))}
               >
-                {isActive && (
-                  <motion.span
-                    layoutId="nitek-active-nav"
-                    className="nitek-anchor-pill"
-                    transition={{ duration: 0.25, ease: EASE_OUT }}
-                  />
-                )}
-                {item.isCert && <IconAward size={14} />}
-                {item.isMembers && <IconUsers size={14} />}
                 <span>
                   {item.label}
                   {item.isMembers ? ` (${members.length})` : ''}
                 </span>
+                {isActive && (
+                  <motion.span
+                    layoutId="nitek-index-underline"
+                    className="nitek-index-underline"
+                    transition={{ duration: 0.24, ease: EASE_OUT }}
+                  />
+                )}
               </button>
             );
           })}
@@ -1003,36 +973,26 @@ export default function NitekClubLanding({
           {hasActiveEvents && onSwitchToEvents && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="nitek-btn-utility"
               onClick={onSwitchToEvents}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
             >
-              Cổng Sự Kiện &amp; Check-in <IconArrowUpRight size={13} />
+              Cổng Sự Kiện <IconArrowUpRight size={13} />
             </button>
           )}
           {isAdminOrReception && onOpenModeSettings && (
             <button
               id="btn-landing-mode-settings"
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="nitek-btn-utility"
               onClick={onOpenModeSettings}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
             >
-              <IconSettings size={14} color="var(--accent-primary)" /> Cài đặt chế độ
+              <IconSettings size={13} /> Cài đặt chế độ
             </button>
           )}
         </div>
-
-        {!prefersReduced && (
-          <motion.div
-            className="nitek-scroll-progress"
-            style={{ scaleX: smoothScrollProgress }}
-            aria-hidden="true"
-          />
-        )}
       </nav>
 
-      {/* HERO SECTION (Open Editorial Split) */}
+      {/* HERO MONOGRAPH MASTHEAD & FULL-WIDTH CINEMA STAGE */}
       <motion.section
         className="nitek-hero"
         aria-labelledby="nitek-hero-heading"
@@ -1040,26 +1000,19 @@ export default function NitekClubLanding({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.48, ease: EASE_OUT }}
       >
-        <div className="nitek-hero-dateline">
-          <span>Trường THPT Nguyễn Huệ, TP. Huế — Phòng STEM Innovation</span>
-          <span className="nitek-hero-dateline-status">
-            <span className="nitek-hero-dot" aria-hidden="true" />
-            CLB Robotics &amp; IoT
-          </span>
-        </div>
-
-        <div className="nitek-hero-grid">
-          <div className="nitek-hero-copy">
+        <div className="nitek-hero-masthead">
+          <div className="nitek-hero-headcol">
             <h1 id="nitek-hero-heading" className="nitek-hero-title">
-              NITEK
+              CLB Robotics &amp; IoT NITEK
             </h1>
-
-            <p className="nitek-hero-slogan">
-              “Nơi những đam mê công nghệ được đánh thức”
+            <p className="nitek-hero-place">
+              Phòng STEM Innovation — Trường THPT Nguyễn Huệ, TP. Huế
             </p>
+          </div>
 
+          <div className="nitek-hero-leadcol">
             <p className="nitek-hero-desc">
-              Không gian học thuật và thực hành kỹ thuật dành cho học sinh yêu thích lập trình, Robotics, Internet vạn vật (IoT) và chế tạo số — nơi biến ý tưởng trên giấy thành sản phẩm công nghệ thực{'\u00A0'}tế.
+              Không gian học thuật và chế tạo thực nghiệm dành cho học sinh yêu thích Robotics, mạch tự động hóa ESP32 và thiết kế số — <em>nơi những đam mê công nghệ được đánh thức</em>.
             </p>
 
             <div className="nitek-cta-row">
@@ -1069,15 +1022,15 @@ export default function NitekClubLanding({
                 className="nitek-btn-primary"
                 onClick={() => setShowJoinModal(true)}
               >
-                <IconUsers size={16} /> Đăng ký tham gia
+                Đăng ký tham gia <IconArrowUpRight size={15} />
               </button>
               <button
                 id="btn-hero-explore-projects"
                 type="button"
-                className="nitek-btn-contrast"
+                className="nitek-btn-outline"
                 onClick={() => scrollToSection('nitek-projects')}
               >
-                Khám phá dự án <IconArrowUpRight size={15} />
+                Xem dự án thực nghiệm
               </button>
               <button
                 id="btn-hero-verify-cert"
@@ -1085,56 +1038,39 @@ export default function NitekClubLanding({
                 className="nitek-btn-link"
                 onClick={() => scrollToSection('nitek-certificates', true)}
               >
-                <IconAward size={15} /> Tra cứu chứng nhận
+                Tra cứu chứng nhận
               </button>
             </div>
+          </div>
+        </div>
 
-            <div className="nitek-hero-facts">
-              <div>
-                <div className="nitek-hero-fact-num">
-                  <AnimatedCounter value={members.length || 20} />
-                </div>
-                <div className="nitek-hero-fact-label">Thành viên CLB</div>
-              </div>
-              <div>
-                <div className="nitek-hero-fact-num">
-                  <AnimatedCounter value={certStats.validCount || 30} />
-                </div>
-                <div className="nitek-hero-fact-label">Chứng nhận số</div>
-              </div>
-              <div>
-                <div className="nitek-hero-fact-num">03</div>
-                <div className="nitek-hero-fact-label">Trụ cột công nghệ</div>
-              </div>
-            </div>
+        <div className="nitek-hero-cinema">
+          <div
+            ref={heroFrameRef}
+            className="nitek-hero-frame"
+            onTouchStart={handleHeroTouchStart}
+            onTouchEnd={handleHeroTouchEnd}
+          >
+            <motion.div
+              className="nitek-parallax-inner"
+              style={prefersReduced ? undefined : { y: heroParallaxY }}
+            >
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={currentHeroSlide.caption}
+                  src={currentHeroSlide.src}
+                  alt={currentHeroSlide.alt}
+                  className="nitek-hero-frame-img"
+                  initial={prefersReduced ? false : { opacity: 0.35 }}
+                  animate={{ opacity: 1 }}
+                  exit={prefersReduced ? undefined : { opacity: 0.35 }}
+                  transition={{ duration: 0.3, ease: EASE_OUT }}
+                />
+              </AnimatePresence>
+            </motion.div>
           </div>
 
-          <aside className="nitek-hero-stage" aria-label="Hình ảnh và lịch sinh hoạt CLB NITEK">
-            <div
-              ref={heroFrameRef}
-              className="nitek-hero-frame"
-              onTouchStart={handleHeroTouchStart}
-              onTouchEnd={handleHeroTouchEnd}
-            >
-              <motion.div
-                className="nitek-parallax-inner"
-                style={prefersReduced ? undefined : { y: heroParallaxY }}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={currentHeroSlide.caption}
-                    src={currentHeroSlide.src}
-                    alt={currentHeroSlide.alt}
-                    className="nitek-hero-frame-img"
-                    initial={prefersReduced ? false : { opacity: 0.35 }}
-                    animate={{ opacity: 1 }}
-                    exit={prefersReduced ? undefined : { opacity: 0.35 }}
-                    transition={{ duration: 0.3, ease: EASE_OUT }}
-                  />
-                </AnimatePresence>
-              </motion.div>
-            </div>
-
+          <div className="nitek-hero-ledger">
             <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh hoạt động CLB NITEK">
               {HERO_SLIDES.map((sl, idx) => (
                 <button
@@ -1150,80 +1086,65 @@ export default function NitekClubLanding({
               ))}
             </div>
 
-            <div className="nitek-hero-session-strip">
-              <div className="nitek-hero-session-meta">
+            <div className="nitek-hero-session-inline">
+              <div className="nitek-hero-session-copy">
+                <span className="nitek-hero-session-title">
+                  {nextSession ? nextSession.title : 'Sinh hoạt định kỳ tại Phòng STEM'}
+                </span>
                 <span className="nitek-hero-session-status">
                   {sessionStatus?.label || 'Sinh hoạt định kỳ'}
-                </span>
-                <span className="nitek-hero-session-title">
-                  {nextSession ? nextSession.title : 'Cập nhật lịch sinh hoạt định kỳ'}
                 </span>
               </div>
               <button
                 type="button"
-                className="nitek-btn-outline"
-                style={{ minHeight: 40, padding: '8px 14px', fontSize: 13 }}
+                className="nitek-btn-link"
                 onClick={() => scrollToSection('nitek-members')}
               >
-                Lấy mã QR <IconQrCode size={14} />
+                Lấy mã QR điểm danh <IconArrowUpRight size={14} />
               </button>
             </div>
-          </aside>
+          </div>
         </div>
       </motion.section>
 
-      {/* PILLARS SECTION (Surface Band) */}
+      {/* MANIFESTO & TECHNICAL DISCIPLINES (Warm Archival Surface) */}
       <motion.section
         id="nitek-pillars"
         className="nitek-band nitek-band--surface"
         aria-labelledby="nitek-pillars-heading"
         {...revealMotion}
       >
-        <div className="nitek-section-head">
-          <h2 id="nitek-pillars-heading" className="nitek-section-title">
-            Từ nguyên lý trên giấy đến phần cứng vận hành
+        <div className="nitek-manifesto-block">
+          <h2 id="nitek-pillars-heading" className="nitek-manifesto-title">
+            Từ bản vẽ nguyên lý đến <em>phần cứng vận hành</em>
           </h2>
           <ScrollScrubText
-            className="nitek-section-sub"
+            className="nitek-manifesto-lead"
             text={
-              'Tạo môi trường thực chiến để học sinh tiếp cận công nghệ mới, rèn luyện tư duy logic, kỹ năng làm việc nhóm và ứng dụng kỹ thuật giải quyết các vấn đề thực tiễn trong trường học và đời\u00A0sống.'
+              'Tạo môi trường thực chiến để học sinh tiếp cận công nghệ mới, rèn luyện tư duy logic, làm việc nhóm và đưa kỹ thuật vào giải quyết những bài toán thực tế ngay trong trường\u00A0học.'
             }
           />
         </div>
 
-        <div className="nitek-pillars-ledger">
-          {TECHNICAL_PILLARS.map((pillar, idx) => {
-            const IconComp = pillar.icon;
-            return (
-              <motion.article
-                key={pillar.title}
-                className="nitek-pillar-col"
-                initial={prefersReduced ? false : { opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.14 }}
-                transition={{ duration: 0.52, delay: Math.min(idx * 0.06, 0.22), ease: EASE_SETTLE }}
-              >
-                <div className="nitek-pillar-head">
-                  <span className="nitek-pillar-icon" aria-hidden="true">
-                    <IconComp size={22} />
-                  </span>
-                  <h3 className="nitek-pillar-title">{pillar.title}</h3>
-                </div>
-                <p className="nitek-pillar-desc">{pillar.description}</p>
-                <div className="nitek-pillar-tags">
-                  {pillar.tags.map((tag) => (
-                    <span key={tag} className="nitek-pillar-tag">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </motion.article>
-            );
-          })}
+        <div className="nitek-specimen-list">
+          {TECHNICAL_PILLARS.map((pillar, idx) => (
+            <motion.article
+              key={pillar.title}
+              className="nitek-specimen-row"
+              initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.14 }}
+              transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.2), ease: EASE_SETTLE }}
+            >
+              <h3 className="nitek-specimen-title">{pillar.title}</h3>
+              <p className="nitek-specimen-desc">{pillar.description}</p>
+              <div className="nitek-specimen-tools">{pillar.tags.join(' · ')}</div>
+            </motion.article>
+          ))}
         </div>
       </motion.section>
 
-      {/* FEATURED PROJECTS SECTION (Alternating Editorial Rows) */}
+      {/* FEATURED PROJECTS SECTION (Asymmetric 7/5 Editorial Spreads) */}
       <motion.section
         id="nitek-projects"
         className="nitek-band"
@@ -1232,7 +1153,7 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <h2 id="nitek-projects-heading" className="nitek-section-title">
-            Sản phẩm thực nghiệm và hoạt động cộng đồng
+            Dự án thực nghiệm &amp; <em>Hoạt động STEM</em>
           </h2>
           <p className="nitek-section-sub">
             Những chương trình workshop, đề tài KHKT và sân chơi công nghệ tiêu biểu của CLB{'\u00A0'}NITEK.
@@ -1243,7 +1164,13 @@ export default function NitekClubLanding({
           {FEATURED_PROJECTS.map((proj, index) => (
             <article
               key={proj.title}
-              className={`nitek-project-row ${index % 2 === 1 ? 'nitek-project-row--reverse' : ''}`}
+              className={`nitek-project-row ${
+                index === 0
+                  ? 'nitek-project-row--lead'
+                  : index % 2 === 1
+                    ? 'nitek-project-row--reverse'
+                    : 'nitek-project-row--wide'
+              }`}
             >
               {proj.image ? (
                 <ScrollParallaxMedia
@@ -1276,7 +1203,7 @@ export default function NitekClubLanding({
         </div>
       </motion.section>
 
-      {/* ACHIEVEMENTS SECTION (Full-Bleed Deep NITEK Navy Band) */}
+      {/* ACHIEVEMENTS SECTION (Full-Bleed Deep NITEK Midnight Band) */}
       <motion.section
         id="nitek-achievements"
         className="nitek-band nitek-band--navy"
@@ -1285,10 +1212,10 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <h2 id="nitek-achievements-heading" className="nitek-section-title">
-            Dấu ấn đấu trường Robotics &amp; Học thuật 2026–2027
+            Dấu ấn đấu trường Robotics &amp; <em>Học thuật 2026–2027</em>
           </h2>
           <p className="nitek-section-sub">
-            Ghi nhận thành tích nổi bật của tập thể đội tuyển Robotics và các thành viên NITEK trên Fanpage chính thức của{'\u00A0'}CLB.
+            Thành tích nổi bật của đội tuyển Robotics và các thành viên NITEK được ghi nhận trên Fanpage chính thức của{'\u00A0'}CLB.
           </p>
         </div>
 
@@ -1307,9 +1234,9 @@ export default function NitekClubLanding({
             <p className="nitek-achievement-desc">
               Vượt qua vòng tranh tài kịch tính với chủ đề “New Era — Kỷ nguyên vươn mình” do Thành Đoàn Huế và Trường ĐH Khoa học — ĐH Huế tổ chức, hai đại diện CLB NITEK giành vé bước vào Vòng Chung kết (12–13/12/2026).
             </p>
-            <div className="nitek-achievement-badges">
-              <span className="nitek-team-pill">R3_001 · NITEK PRIME</span>
-              <span className="nitek-team-pill">R3_002 · NITEK ULTIMATE</span>
+            <div className="nitek-achievement-teams">
+              <span className="nitek-team-code">R3_001 · NITEK PRIME</span>
+              <span className="nitek-team-code">R3_002 · NITEK ULTIMATE</span>
             </div>
           </div>
         </div>
@@ -1329,8 +1256,8 @@ export default function NitekClubLanding({
                     <div className="nitek-honor-sub">{item.detail}</div>
                   </div>
                   <span
-                    className={`nitek-honor-badge ${
-                      item.badge === 'Giải Nhất' ? 'nitek-honor-badge--light' : 'nitek-honor-badge--navy'
+                    className={`nitek-honor-result ${
+                      item.badge === 'Giải Nhất' ? 'is-first' : ''
                     }`}
                   >
                     {item.badge}
@@ -1353,7 +1280,7 @@ export default function NitekClubLanding({
                     <div className="nitek-honor-name">{item.name}</div>
                     <div className="nitek-honor-sub">{item.detail}</div>
                   </div>
-                  <span className="nitek-honor-badge nitek-honor-badge--navy">{item.team}</span>
+                  <span className="nitek-honor-result">{item.team}</span>
                 </div>
               ))}
             </div>
@@ -1361,7 +1288,7 @@ export default function NitekClubLanding({
         </div>
       </motion.section>
 
-      {/* EDITORIAL FANPAGE PHOTO ARCHIVE */}
+      {/* EDITORIAL CONTACT-SHEET PHOTO ARCHIVE (Zero Captions Under Photos) */}
       <motion.section
         id="nitek-gallery"
         className="nitek-band nitek-band--surface"
@@ -1370,50 +1297,43 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <h2 id="nitek-gallery-heading" className="nitek-section-title">
-            Khoảnh khắc thực tế tại Phòng STEM và Workshop
+            Tư liệu thực tế tại <em>Phòng STEM &amp; Workshop</em>
           </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'flex-start' }}>
+          <div className="nitek-gallery-lead">
             <p className="nitek-section-sub" style={{ justifySelf: 'start' }}>
-              Tư liệu hình ảnh thực tế từ các hoạt động giảng dạy, lắp ráp và giao lưu trên Fanpage CLB Robotics &amp; IoT{'\u00A0'}NITEK.
+              Khoảnh khắc giảng dạy, lắp ráp và thi đấu lưu lại từ Fanpage chính thức CLB Robotics &amp; IoT NITEK. Bấm vào từng khung hình để xem chú thích chi{'\u00A0'}tiết.
             </p>
             <a
               href={FANPAGE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="nitek-btn-outline"
-              style={{ minHeight: 40, padding: '8px 14px', fontSize: 13 }}
+              className="nitek-btn-link"
             >
-              <IconFacebook size={15} color="var(--nitek-blue-ink)" /> Xem Fanpage chính thức <IconArrowUpRight size={14} />
+              <IconFacebook size={15} color="var(--nitek-blue-ink)" /> Xem toàn bộ trên Fanpage NITEK <IconArrowUpRight size={14} />
             </a>
           </div>
         </div>
 
-        <div className="nitek-gallery-grid">
+        <div className="nitek-contact-sheet">
           {GALLERY_ITEMS.map((item, idx) => (
             <motion.button
               key={item.id}
               type="button"
               onClick={() => setLightboxState({ items: GALLERY_ITEMS, index: idx })}
-              className="nitek-gallery-card"
+              className={`nitek-sheet-frame nitek-sheet-frame--${idx + 1}`}
               aria-label={`Phóng to ảnh: ${item.title}`}
-              initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+              initial={prefersReduced ? false : { opacity: 0, y: 12 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.12 }}
-              transition={{ duration: 0.5, delay: Math.min(idx * 0.045, 0.22), ease: EASE_SETTLE }}
-              whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+              transition={{ duration: 0.48, delay: Math.min(idx * 0.045, 0.2), ease: EASE_SETTLE }}
+              whileTap={prefersReduced ? undefined : { scale: 0.99 }}
             >
-              <div className="nitek-gallery-media">
-                <img
-                  src={item.src}
-                  alt={item.alt}
-                  className="nitek-gallery-img"
-                  loading="lazy"
-                />
-              </div>
-              <div className="nitek-gallery-caption">
-                <span className="nitek-gallery-title">{item.title}</span>
-                <span className="nitek-gallery-context">{item.context}</span>
-              </div>
+              <img
+                src={item.src}
+                alt={item.alt}
+                className="nitek-sheet-img"
+                loading="lazy"
+              />
             </motion.button>
           ))}
         </div>
@@ -1428,7 +1348,7 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <h2 id="nitek-team-heading" className="nitek-section-title">
-            Ban Cố vấn, Ban Chủ nhiệm và ba ban chuyên trách
+            Ban Cố vấn, Ban Chủ nhiệm &amp; <em>Cơ cấu tổ chức</em>
           </h2>
           <p className="nitek-section-sub">
             Định hướng bởi thầy cô Ban Cố vấn, dẫn dắt bởi Ban Chủ nhiệm nhiệm kỳ 2025–2026 và vận hành qua 3 ban chuyên{'\u00A0'}trách.
@@ -1463,7 +1383,7 @@ export default function NitekClubLanding({
                         <div className="nitek-advisory-name">{advisor.name}</div>
                         <div className="nitek-advisory-detail">{advisor.detail}</div>
                       </div>
-                      <span className="nitek-honor-badge nitek-honor-badge--cobalt">{advisor.role}</span>
+                      <span className="nitek-role-note">{advisor.role}</span>
                     </div>
                   ))}
                 </div>
@@ -1490,7 +1410,7 @@ export default function NitekClubLanding({
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.12 }}
                   transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.22), ease: EASE_SETTLE }}
-                  whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+                  whileTap={prefersReduced ? undefined : { scale: 0.99 }}
                 >
                   <div className="nitek-leader-media">
                     <img
@@ -1501,15 +1421,10 @@ export default function NitekClubLanding({
                     />
                   </div>
                   <div className="nitek-leader-meta">
-                    <span
-                      className={`nitek-honor-badge ${
-                        leader.isPresident ? 'nitek-honor-badge--contrast' : 'nitek-honor-badge--cobalt'
-                      }`}
-                    >
-                      {leader.role}
-                    </span>
                     <div className="nitek-leader-name">{leader.name}</div>
-                    <div className="nitek-leader-sub">{leader.detail}</div>
+                    <div className={`nitek-leader-role ${leader.isPresident ? 'is-president' : ''}`}>
+                      {leader.role} · {leader.detail}
+                    </div>
                   </div>
                 </motion.button>
               ))}
@@ -1528,13 +1443,11 @@ export default function NitekClubLanding({
                 <article key={dept.code} className="nitek-org-dept">
                   <div className="nitek-org-head">
                     <h4 className="nitek-org-name">{dept.name}</h4>
-                    <span className="nitek-lead-pill">
-                      <IconUser size={13} /> Trưởng ban: {dept.lead}
-                    </span>
+                    <span className="nitek-org-lead">Trưởng ban: {dept.lead}</span>
                   </div>
 
-                  <div style={{ fontSize: 13.5, color: 'var(--nitek-ink-body)', lineHeight: 1.55 }}>
-                    <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 600 }}>Thành viên: </span>
+                  <div style={{ fontSize: 14, color: 'var(--nitek-ink-body)', lineHeight: 1.6 }}>
+                    <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 500 }}>Thành viên: </span>
                     <strong>{dept.membersText}</strong>
                   </div>
 
@@ -1542,7 +1455,7 @@ export default function NitekClubLanding({
                     <div className="nitek-subteam-list">
                       {dept.subteams.map((st) => (
                         <div key={st.name} className="nitek-subteam-row">
-                          <span style={{ fontWeight: 700, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
+                          <span style={{ fontWeight: 600, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
                           <span style={{ color: 'var(--nitek-ink-muted)', textAlign: 'right' }}>
                             <strong style={{ color: 'var(--nitek-ink-strong)' }}>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
                           </span>
@@ -1572,10 +1485,13 @@ export default function NitekClubLanding({
         <div className="nitek-cert-split">
           <div>
             <h2 id="nitek-cert-heading" className="nitek-section-title" style={{ marginBottom: 14 }}>
-              Tra cứu và xác thực Chứng nhận Điện tử
+              Tra cứu &amp; Xác thực <em>Chứng nhận Điện tử</em>
             </h2>
             <p className="nitek-section-sub" style={{ justifySelf: 'start', marginBottom: 18 }}>
-              Nhập mã chứng nhận (ví dụ <code style={{ fontFamily: 'var(--font-mono)' }}>N26-UTP1-5EEG</code>) hoặc họ và tên người nhận để đối chiếu trực tiếp với cơ sở dữ liệu NITEK.
+              Nhập mã chứng nhận (ví dụ <code style={{ fontFamily: 'var(--font-mono)' }}>N26-UTP1-5EEG</code>) hoặc họ và tên người nhận để đối chiếu trực tiếp với{' '}
+              {certStats.validCount > 0
+                ? `${certStats.validCount} chứng nhận hợp lệ trong cơ sở dữ liệu NITEK.`
+                : 'cơ sở dữ liệu NITEK.'}
             </p>
             <button
               type="button"
@@ -1760,7 +1676,7 @@ export default function NitekClubLanding({
       >
         <div className="nitek-section-head">
           <h2 id="nitek-members-heading" className="nitek-section-title">
-            Danh sách thành viên và Lịch sinh hoạt CLB
+            Danh sách thành viên &amp; <em>Lịch sinh hoạt CLB</em>
           </h2>
           <p className="nitek-section-sub">
             Thành viên CLB tra cứu điểm chuyên cần, gửi đơn xin báo vắng và lấy mã QR điểm danh cá{'\u00A0'}nhân.
@@ -1769,6 +1685,10 @@ export default function NitekClubLanding({
 
         {/* Next / Active Club Session Card */}
         <div className="nitek-session-ledger">
+          <h3 style={{ fontSize: 22, fontWeight: 500, color: 'var(--nitek-ink-strong)', margin: '0 0 10px' }}>
+            {nextSession ? nextSession.title : 'Chưa có lịch sinh hoạt được lên trước'}
+          </h3>
+
           {sessionStatus && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
               <span
@@ -1781,9 +1701,9 @@ export default function NitekClubLanding({
                   background: sessionStatus.isOpen ? 'var(--nitek-blue-soft)' : 'var(--nitek-surface-alt)',
                   color: sessionStatus.isOpen ? 'var(--nitek-blue-ink)' : 'var(--nitek-ink-muted)',
                   border: sessionStatus.isOpen ? '1px solid var(--nitek-blue-border)' : '1px solid var(--nitek-line-strong)',
-                  padding: '4px 10px',
-                  borderRadius: 4,
-                  fontWeight: 700,
+                  padding: '3px 9px',
+                  borderRadius: 2,
+                  fontWeight: 600,
                 }}
               >
                 <span
@@ -1800,21 +1720,17 @@ export default function NitekClubLanding({
               {sessionStatus.isOpen && <span className="realtime-dot" style={{ fontSize: 12 }}>LIVE REALTIME</span>}
               {nextSession && (
                 nextSession.is_mandatory === false ? (
-                  <span style={{ background: 'var(--nitek-surface-alt)', color: 'var(--nitek-ink-muted)', border: '1px solid var(--nitek-line-strong)', padding: '3px 10px', borderRadius: 4, fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ background: 'var(--nitek-surface-alt)', color: 'var(--nitek-ink-muted)', border: '1px solid var(--nitek-line-strong)', padding: '3px 9px', borderRadius: 2, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <IconStar size={12} color="var(--nitek-ink-muted)" /> Buổi Tự Nguyện
                   </span>
                 ) : (
-                  <span style={{ background: 'var(--nitek-blue-soft)', color: 'var(--nitek-blue-ink)', border: '1px solid var(--nitek-blue-border)', padding: '3px 10px', borderRadius: 4, fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ background: 'var(--nitek-blue-soft)', color: 'var(--nitek-blue-ink)', border: '1px solid var(--nitek-blue-border)', padding: '3px 9px', borderRadius: 2, fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <IconPin size={12} color="var(--nitek-blue-ink)" /> Buổi Bắt Buộc
                   </span>
                 )
               )}
             </div>
           )}
-
-          <h3 style={{ fontSize: 21, fontWeight: 700, color: 'var(--nitek-ink-strong)', margin: '0 0 8px' }}>
-            {nextSession ? nextSession.title : 'Chưa có lịch sinh hoạt được lên trước'}
-          </h3>
 
           {nextSession && (
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13.5, color: 'var(--nitek-ink-muted)', marginTop: 8 }}>
@@ -2026,10 +1942,10 @@ export default function NitekClubLanding({
                         background: 'var(--nitek-blue-soft)',
                         color: 'var(--nitek-blue-ink)',
                         border: '1px solid var(--nitek-blue-border)',
-                        padding: '4px 10px',
-                        borderRadius: 4,
+                        padding: '3px 9px',
+                        borderRadius: 2,
                         fontSize: 12,
-                        fontWeight: 700,
+                        fontWeight: 600,
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
@@ -2044,10 +1960,11 @@ export default function NitekClubLanding({
                         background: scoreBg,
                         color: scoreColor,
                         border: `1px solid ${scoreBorder}`,
-                        padding: '4px 10px',
-                        borderRadius: 4,
+                        padding: '3px 9px',
+                        borderRadius: 2,
                         fontSize: 12,
-                        fontWeight: 800,
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 4,
@@ -2060,10 +1977,9 @@ export default function NitekClubLanding({
                   <button
                     id={`btn-public-get-qr-${m.id}`}
                     type="button"
-                    className="btn btn-primary btn-sm public-member-qr-btn"
+                    className="nitek-btn-primary nitek-btn-compact public-member-qr-btn"
                     onClick={() => onSelectQrMember(m)}
                     title="Bấm để lấy mã QR điểm danh cá nhân"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, fontSize: 12.5 }}
                   >
                     <IconQrCode size={14} /> Lấy Mã QR
                   </button>
@@ -2074,20 +1990,20 @@ export default function NitekClubLanding({
         )}
       </motion.section>
 
-      {/* EDITORIAL FOOTER */}
+      {/* EDITORIAL COLOPHON FOOTER */}
       <footer className="nitek-footer" aria-label="Thông tin liên hệ CLB NITEK">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <img
               src={logoImg}
               alt="NITEK"
-              style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover', border: '1px solid var(--nitek-line-strong)' }}
+              style={{ width: 42, height: 42, borderRadius: 2, objectFit: 'cover', border: '1px solid var(--nitek-line-strong)' }}
             />
             <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 17, color: 'var(--nitek-ink-strong)' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 20, letterSpacing: '-0.02em', color: 'var(--nitek-ink-strong)' }}>
                 NITEK Robotics &amp; IoT Club
               </div>
-              <div style={{ fontSize: 13, color: 'var(--nitek-ink-muted)' }}>
+              <div style={{ fontSize: 13.5, fontStyle: 'italic', color: 'var(--nitek-ink-muted)' }}>
                 Nơi những đam mê công nghệ được đánh thức
               </div>
             </div>
