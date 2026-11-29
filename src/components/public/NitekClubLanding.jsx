@@ -12,6 +12,11 @@ import teamDoiMoiImg from '../../assets/gallery/team-doi-moi.jpg';
 import vexFieldMatchImg from '../../assets/gallery/vex-field-match.jpg';
 import vexRobotCloseupImg from '../../assets/gallery/vex-robot-closeup.jpg';
 import workshopCertificatesImg from '../../assets/gallery/workshop-certificates.jpg';
+import banCoVanImg from '../../assets/leadership/ban-co-van.jpg';
+import hoLeHoangMinhImg from '../../assets/leadership/ho-le-hoang-minh.jpg';
+import huynhQuocHuyImg from '../../assets/leadership/huynh-quoc-huy.jpg';
+import phanCongHoangImg from '../../assets/leadership/phan-cong-hoang.jpg';
+import phungHoangNhuQuynhImg from '../../assets/leadership/phung-hoang-nhu-quynh.jpg';
 import {
   buildCertificateVerifyUrl,
   fetchPublicCertificateStats,
@@ -234,6 +239,88 @@ const HSG_CITY_TEAM = [
   { name: 'Trần Đại An', detail: 'Trưởng tiểu ban Hình ảnh • Lớp 12/5', team: 'ĐT Anh văn' },
 ];
 
+const ADVISORY_BOARD = {
+  poster: banCoVanImg,
+  posterAlt: 'Ban Cố vấn CLB Robotics & IoT NITEK — Thầy Trần Thiện Lân và Cô Hoàng Thanh Đạm',
+  tag: 'BAN CỐ VẤN • CHUYÊN MÔN & TẬN TÂM',
+  title: 'Ban Cố vấn CLB Robotics & IoT NITEK',
+  description:
+    'Với năng lực chuyên môn vững vàng và sự nhiệt huyết, các thầy cô là điểm tựa định hướng giúp NITEK phát triển đúng hướng và bền vững.',
+  members: [
+    {
+      name: 'Thầy Trần Thiện Lân',
+      role: 'Cố vấn CLB',
+      detail: 'Định hướng chuyên môn & phát triển CLB NITEK',
+    },
+    {
+      name: 'Cô Hoàng Thanh Đạm',
+      role: 'Cố vấn CLB',
+      detail: 'Đồng hành, cố vấn hoạt động & phong trào STEM',
+    },
+  ],
+};
+
+const ADVISORY_LIGHTBOX_ITEMS = [
+  {
+    src: ADVISORY_BOARD.poster,
+    alt: ADVISORY_BOARD.posterAlt,
+    tag: ADVISORY_BOARD.tag,
+    title: ADVISORY_BOARD.title,
+    caption: 'Thầy Trần Thiện Lân & Cô Hoàng Thanh Đạm — Ban Cố vấn CLB Robotics & IoT NITEK.',
+  },
+];
+
+const EXECUTIVE_BOARD = [
+  {
+    id: 'ho-le-hoang-minh',
+    name: 'Hồ Lê Hoàng Minh',
+    role: 'Chủ nhiệm',
+    isPresident: true,
+    term: 'Nhiệm kỳ 2025–2026',
+    detail: 'Điều phối chung CLB • Lớp 12/5',
+    src: hoLeHoangMinhImg,
+    alt: 'Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Hồ Lê Hoàng Minh',
+  },
+  {
+    id: 'huynh-quoc-huy',
+    name: 'Huỳnh Quốc Huy',
+    role: 'Phó Chủ nhiệm',
+    isPresident: false,
+    term: 'Nhiệm kỳ 2025–2026',
+    detail: 'Trưởng ban Truyền thông',
+    src: huynhQuocHuyImg,
+    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Huỳnh Quốc Huy',
+  },
+  {
+    id: 'phan-cong-hoang',
+    name: 'Phan Công Hoàng',
+    role: 'Phó Chủ nhiệm',
+    isPresident: false,
+    term: 'Nhiệm kỳ 2025–2026',
+    detail: 'Trưởng ban Chuyên môn',
+    src: phanCongHoangImg,
+    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Phan Công Hoàng',
+  },
+  {
+    id: 'phung-hoang-nhu-quynh',
+    name: 'Phùng Hoàng Như Quỳnh',
+    role: 'Phó Chủ nhiệm',
+    isPresident: false,
+    term: 'Nhiệm kỳ 2025–2026',
+    detail: 'Trưởng tiểu ban Nội dung',
+    src: phungHoangNhuQuynhImg,
+    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Phùng Hoàng Như Quỳnh',
+  },
+];
+
+const EXECUTIVE_LIGHTBOX_ITEMS = EXECUTIVE_BOARD.map((leader) => ({
+  src: leader.src,
+  alt: leader.alt,
+  tag: `${leader.role.toUpperCase()} • ${leader.term.toUpperCase()}`,
+  title: leader.name,
+  caption: `${leader.role} CLB Robotics & IoT NITEK (${leader.term}) — ${leader.detail}.`,
+}));
+
 const DEPARTMENTS = [
   {
     code: 'DEPT-01',
@@ -430,7 +517,7 @@ export default function NitekClubLanding({
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [activeNavSection, setActiveNavSection] = useState('nitek-pillars');
   const [heroSlideIndex, setHeroSlideIndex] = useState(0);
-  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [lightboxState, setLightboxState] = useState(null);
   const [certStats, setCertStats] = useState({ totalCount: 0, validCount: 0 });
 
   // Certificate Search States
@@ -602,15 +689,20 @@ export default function NitekClubLanding({
 
   // Keyboard navigation for photo lightbox
   useEffect(() => {
-    if (lightboxIndex === null) return undefined;
+    if (!lightboxState) return undefined;
+    const total = lightboxState.items.length;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setLightboxIndex(null);
-      else if (e.key === 'ArrowRight') setLightboxIndex((i) => (i + 1) % GALLERY_ITEMS.length);
-      else if (e.key === 'ArrowLeft') setLightboxIndex((i) => (i - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length);
+      if (e.key === 'Escape') {
+        setLightboxState(null);
+      } else if (total > 1 && e.key === 'ArrowRight') {
+        setLightboxState((prev) => (prev ? { ...prev, index: (prev.index + 1) % total } : null));
+      } else if (total > 1 && e.key === 'ArrowLeft') {
+        setLightboxState((prev) => (prev ? { ...prev, index: (prev.index - 1 + total) % total } : null));
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex]);
+  }, [lightboxState]);
 
   return (
     <div className="nitek-landing">
@@ -1126,7 +1218,7 @@ export default function NitekClubLanding({
             <button
               key={item.id}
               type="button"
-              onClick={() => setLightboxIndex(idx)}
+              onClick={() => setLightboxState({ items: GALLERY_ITEMS, index: idx })}
               className="nitek-gallery-card"
               aria-label={`Phóng to ảnh: ${item.title}`}
             >
@@ -1157,56 +1249,151 @@ export default function NitekClubLanding({
           <div>
             <div className="nitek-section-index">05 // CƠ CẤU TỔ CHỨC</div>
             <h2 id="nitek-team-heading" className="nitek-section-title">
-              Điều phối bởi 3 ban chuyên trách
+              Ban Cố vấn, Ban Chủ nhiệm &amp; 3 ban chuyên trách
             </h2>
           </div>
           <p className="nitek-section-sub">
-            Phối hợp nhịp nhàng từ nghiên cứu kỹ thuật, hậu cần thiết bị đến sáng tạo nội dung truyền thông.
+            Định hướng bởi thầy cô Ban Cố vấn, dẫn dắt bởi Ban Chủ nhiệm nhiệm kỳ 2025–2026 và phối hợp thực thi qua 3 ban chuyên trách.
           </p>
         </div>
 
-        <div className="nitek-org-grid">
-          {DEPARTMENTS.map((dept) => (
-            <article
-              key={dept.code}
-              className="nitek-org-dept"
-            >
-              <div className="nitek-org-head">
+        <div className="nitek-org-stack">
+          {/* Tier A: Ban Cố vấn */}
+          <div>
+            <div className="nitek-tier-bar">
+              <span className="nitek-tier-kicker">05.1 // BAN CỐ VẤN CHUYÊN MÔN</span>
+              <span className="nitek-tier-sub">Thầy cô đồng hành &amp; định hướng hoạt động CLB</span>
+            </div>
+
+            <div className="nitek-advisory-card">
+              <button
+                type="button"
+                className="nitek-advisory-poster-btn"
+                onClick={() => setLightboxState({ items: ADVISORY_LIGHTBOX_ITEMS, index: 0 })}
+                aria-label="Phóng to ảnh Ban Cố vấn CLB NITEK"
+              >
+                <img
+                  src={ADVISORY_BOARD.poster}
+                  alt={ADVISORY_BOARD.posterAlt}
+                  loading="lazy"
+                />
+              </button>
+
+              <div className="nitek-advisory-body">
                 <div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-ink-muted)', marginBottom: 4 }}>
-                    {dept.code}
-                  </div>
-                  <h3 className="nitek-org-name">{dept.name}</h3>
+                  <div className="nitek-project-kicker">{ADVISORY_BOARD.tag}</div>
+                  <h3 className="nitek-project-title">{ADVISORY_BOARD.title}</h3>
+                  <p className="nitek-project-desc">{ADVISORY_BOARD.description}</p>
                 </div>
-                <span className="nitek-lead-pill">
-                  <IconUser size={13} /> Trưởng ban: {dept.lead}
-                </span>
-              </div>
 
-              <div style={{ fontSize: 13.5, color: 'var(--nitek-ink-strong)', lineHeight: 1.55 }}>
-                <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 600 }}>Thành viên: </span>
-                <strong>{dept.membersText}</strong>
-              </div>
-
-              {dept.subteams && (
-                <div className="nitek-subteam-list">
-                  {dept.subteams.map((st) => (
-                    <div key={st.name} className="nitek-subteam-row">
-                      <span style={{ fontWeight: 700, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
-                      <span style={{ color: 'var(--nitek-ink-muted)', textAlign: 'right' }}>
-                        <strong style={{ color: 'var(--nitek-ink-strong)' }}>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
-                      </span>
+                <div className="nitek-advisory-list">
+                  {ADVISORY_BOARD.members.map((advisor) => (
+                    <div key={advisor.name} className="nitek-advisory-row">
+                      <div>
+                        <div className="nitek-honor-name">{advisor.name}</div>
+                        <div className="nitek-honor-sub">{advisor.detail}</div>
+                      </div>
+                      <span className="nitek-honor-badge nitek-honor-badge--cobalt">{advisor.role}</span>
                     </div>
                   ))}
                 </div>
-              )}
-
-              <div className="nitek-org-mission">
-                <strong style={{ color: 'var(--nitek-ink-strong)' }}>Nhiệm vụ: </strong>
-                {dept.mission}
               </div>
-            </article>
-          ))}
+            </div>
+          </div>
+
+          {/* Tier B: Ban Chủ nhiệm (Nhiệm kỳ 2025-2026) */}
+          <div>
+            <div className="nitek-tier-bar">
+              <span className="nitek-tier-kicker">05.2 // BAN CHỦ NHIỆM — NHIỆM KỲ 2025–2026</span>
+              <span className="nitek-tier-sub">04 gương mặt nòng cốt điều phối hoạt động &amp; kỹ thuật CLB</span>
+            </div>
+
+            <div className="nitek-exec-grid">
+              {EXECUTIVE_BOARD.map((leader, idx) => (
+                <button
+                  key={leader.id}
+                  type="button"
+                  onClick={() => setLightboxState({ items: EXECUTIVE_LIGHTBOX_ITEMS, index: idx })}
+                  className="nitek-leader-card"
+                  aria-label={`Phóng to ảnh ${leader.role} ${leader.name}`}
+                >
+                  <div className="nitek-leader-media">
+                    <img
+                      src={leader.src}
+                      alt={leader.alt}
+                      className="nitek-leader-img"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="nitek-leader-meta">
+                    <div className="nitek-leader-role-row">
+                      <span
+                        className={`nitek-honor-badge ${
+                          leader.isPresident ? 'nitek-honor-badge--contrast' : 'nitek-honor-badge--cobalt'
+                        }`}
+                      >
+                        {leader.role}
+                      </span>
+                    </div>
+                    <div className="nitek-leader-name">{leader.name}</div>
+                    <div className="nitek-leader-sub">{leader.detail}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tier C: 3 Ban chuyên trách */}
+          <div>
+            <div className="nitek-tier-bar">
+              <span className="nitek-tier-kicker">05.3 // 03 BAN CHUYÊN TRÁCH</span>
+              <span className="nitek-tier-sub">Chuyên môn kỹ thuật, hậu cần thiết bị &amp; truyền thông</span>
+            </div>
+
+            <div className="nitek-org-grid">
+              {DEPARTMENTS.map((dept) => (
+                <article
+                  key={dept.code}
+                  className="nitek-org-dept"
+                >
+                  <div className="nitek-org-head">
+                    <div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--nitek-ink-muted)', marginBottom: 4 }}>
+                        {dept.code}
+                      </div>
+                      <h3 className="nitek-org-name">{dept.name}</h3>
+                    </div>
+                    <span className="nitek-lead-pill">
+                      <IconUser size={13} /> Trưởng ban: {dept.lead}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 13.5, color: 'var(--nitek-ink-strong)', lineHeight: 1.55 }}>
+                    <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 600 }}>Thành viên: </span>
+                    <strong>{dept.membersText}</strong>
+                  </div>
+
+                  {dept.subteams && (
+                    <div className="nitek-subteam-list">
+                      {dept.subteams.map((st) => (
+                        <div key={st.name} className="nitek-subteam-row">
+                          <span style={{ fontWeight: 700, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
+                          <span style={{ color: 'var(--nitek-ink-muted)', textAlign: 'right' }}>
+                            <strong style={{ color: 'var(--nitek-ink-strong)' }}>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="nitek-org-mission">
+                    <strong style={{ color: 'var(--nitek-ink-strong)' }}>Nhiệm vụ: </strong>
+                    {dept.mission}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
         </div>
       </motion.section>
 
@@ -1809,6 +1996,9 @@ export default function NitekClubLanding({
             <a className="nitek-footer-link" href={`mailto:${CLUB_EMAIL}`}>
               <IconMail size={15} color="var(--accent-primary)" /> {CLUB_EMAIL}
             </a>
+            <a className="nitek-footer-link" href="tel:+84387151672">
+              <IconUser size={15} color="var(--accent-primary)" /> 0387 151 672 — Hoàng Minh (Chủ nhiệm)
+            </a>
             <a className="nitek-footer-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
               <IconGithub size={15} color="var(--accent-primary)" /> GitHub Dự án NITEK
             </a>
@@ -1821,13 +2011,13 @@ export default function NitekClubLanding({
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
-            {lightboxIndex !== null && GALLERY_ITEMS[lightboxIndex] && (
+            {lightboxState && lightboxState.items[lightboxState.index] && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                onClick={() => setLightboxIndex(null)}
+                onClick={() => setLightboxState(null)}
                 style={{
                   position: 'fixed',
                   inset: 0,
@@ -1858,14 +2048,14 @@ export default function NitekClubLanding({
                 >
                   <div style={{ position: 'relative', background: '#090a0d' }}>
                     <img
-                      src={GALLERY_ITEMS[lightboxIndex].src}
-                      alt={GALLERY_ITEMS[lightboxIndex].alt}
+                      src={lightboxState.items[lightboxState.index].src}
+                      alt={lightboxState.items[lightboxState.index].alt}
                       style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain', display: 'block' }}
                     />
                     <button
                       type="button"
                       aria-label="Đóng ảnh"
-                      onClick={() => setLightboxIndex(null)}
+                      onClick={() => setLightboxState(null)}
                       style={{
                         position: 'absolute',
                         top: 12,
@@ -1889,32 +2079,47 @@ export default function NitekClubLanding({
                   <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                     <div>
                       <div style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: 700, color: 'var(--accent-primary)', marginBottom: 4 }}>
-                        {GALLERY_ITEMS[lightboxIndex].tag} ({lightboxIndex + 1}/{GALLERY_ITEMS.length})
+                        {lightboxState.items[lightboxState.index].tag}
+                        {lightboxState.items.length > 1
+                          ? ` (${lightboxState.index + 1}/${lightboxState.items.length})`
+                          : ''}
                       </div>
                       <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>
-                        {GALLERY_ITEMS[lightboxIndex].title}
+                        {lightboxState.items[lightboxState.index].title}
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-                        {GALLERY_ITEMS[lightboxIndex].caption}
+                        {lightboxState.items[lightboxState.index].caption}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setLightboxIndex((i) => (i - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length)}
-                      >
-                        Trước
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setLightboxIndex((i) => (i + 1) % GALLERY_ITEMS.length)}
-                      >
-                        Tiếp
-                      </button>
-                    </div>
+                    {lightboxState.items.length > 1 && (
+                      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setLightboxState((prev) =>
+                              prev
+                                ? { ...prev, index: (prev.index - 1 + prev.items.length) % prev.items.length }
+                                : null
+                            )
+                          }
+                        >
+                          Trước
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setLightboxState((prev) =>
+                              prev ? { ...prev, index: (prev.index + 1) % prev.items.length } : null
+                            )
+                          }
+                        >
+                          Tiếp
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               </motion.div>
