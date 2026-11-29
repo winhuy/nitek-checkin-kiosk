@@ -576,9 +576,25 @@ function ScrollParallaxMedia({
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({
     target: frameRef,
-    offset: ['start end', 'end start'],
+    offset: ['start 96%', 'end 4%'],
   });
-  const y = useTransform(scrollYProgress, [0, 1], [`-${parallaxPct}%`, `${parallaxPct}%`]);
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 210,
+    damping: 30,
+    mass: 0.2,
+  });
+  const y = useTransform(smoothProgress, [0, 1], [`-${parallaxPct}%`, `${parallaxPct}%`]);
+  const morphClip = useTransform(
+    smoothProgress,
+    [0, 0.34, 0.7, 1],
+    [
+      'inset(8.5% 5.5% 8.5% 5.5% round 20px)',
+      'inset(0% 0% 0% 0% round 2px)',
+      'inset(0% 0% 0% 0% round 2px)',
+      'inset(3.5% 2.2% 3.5% 2.2% round 12px)',
+    ]
+  );
+  const innerScale = useTransform(smoothProgress, [0, 0.36, 0.72, 1], [1.1, 1.01, 1.01, 1.06]);
 
   if (prefersReduced) {
     return (
@@ -598,13 +614,10 @@ function ScrollParallaxMedia({
   return (
     <motion.div
       ref={frameRef}
-      className={className}
-      initial={{ clipPath: 'inset(6% 0% 6% 0%)' }}
-      whileInView={{ clipPath: 'inset(0% 0% 0% 0%)' }}
-      viewport={{ once: true, amount: 0.14 }}
-      transition={{ duration: 0.72, ease: EASE_SETTLE }}
+      className={`${className} nitek-morph-frame`.trim()}
+      style={{ clipPath: morphClip }}
     >
-      <motion.div className="nitek-parallax-inner" style={{ y }}>
+      <motion.div className="nitek-parallax-inner" style={{ y, scale: innerScale }}>
         {children || (
           <img
             src={src}
@@ -639,6 +652,28 @@ function FacepassProjectMedia({
   const timersRef = useRef([]);
   const fileInputRef = useRef(null);
   const touchRef = useRef(null);
+  const photoFrameRef = useRef(null);
+
+  const { scrollYProgress: fpScrollProgress } = useScroll({
+    target: photoFrameRef,
+    offset: ['start 96%', 'end 4%'],
+  });
+  const smoothFpProgress = useSpring(fpScrollProgress, {
+    stiffness: 210,
+    damping: 30,
+    mass: 0.2,
+  });
+  const fpMorphClip = useTransform(
+    smoothFpProgress,
+    [0, 0.34, 0.7, 1],
+    [
+      'inset(8.5% 5.5% 8.5% 5.5% round 20px)',
+      'inset(0% 0% 0% 0% round 2px)',
+      'inset(0% 0% 0% 0% round 2px)',
+      'inset(3.5% 2.2% 3.5% 2.2% round 12px)',
+    ]
+  );
+  const fpInnerScale = useTransform(smoothFpProgress, [0, 0.36, 0.72, 1], [1.09, 1, 1, 1.05]);
 
   useEffect(() => {
     return () => {
@@ -695,16 +730,23 @@ function FacepassProjectMedia({
     <div className="nitek-facepass-wrap">
       {hasImages && currentImg ? (
         <>
-          <button
+          <motion.button
+            ref={photoFrameRef}
             type="button"
-            className="nitek-facepass-photo-btn"
+            className="nitek-facepass-photo-btn nitek-morph-frame"
+            style={prefersReduced ? undefined : { clipPath: fpMorphClip }}
             onClick={() => onOpenLightbox?.(safeIndex)}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             aria-label={`Phóng to hình ảnh Facepass: ${currentImg.label}`}
           >
-            <img src={currentImg.src} alt={currentImg.label || 'Hệ thống điểm danh nhận diện khuôn mặt Facepass'} loading="lazy" />
-          </button>
+            <motion.span
+              className="nitek-facepass-morph-inner"
+              style={prefersReduced ? undefined : { scale: fpInnerScale }}
+            >
+              <img src={currentImg.src} alt={currentImg.label || 'Hệ thống điểm danh nhận diện khuôn mặt Facepass'} loading="lazy" />
+            </motion.span>
+          </motion.button>
 
           {images.length > 1 && (
             <div className="nitek-facepass-tabs" role="tablist" aria-label="Chọn hình ảnh hệ thống Facepass">
@@ -964,6 +1006,17 @@ function JoinClubModal({ isOpen, onClose }) {
   );
 }
 
+function DisciplineMorphRule({ progress, range }) {
+  const scaleX = useTransform(progress, range, [0, 1]);
+  return (
+    <motion.span
+      className="nitek-specimen-morph-rule"
+      style={{ scaleX }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export default function NitekClubLanding({
   members = [],
   sessions = [],
@@ -985,11 +1038,15 @@ export default function NitekClubLanding({
   const prefersReduced = useReducedMotion();
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [activeNavSection, setActiveNavSection] = useState('nitek-pillars');
+  const [isIndexDocked, setIsIndexDocked] = useState(false);
   const [heroSlideIndex, setHeroSlideIndex] = useState(0);
   const [lightboxState, setLightboxState] = useState(null);
   const [certStats, setCertStats] = useState({ totalCount: 0, validCount: 0 });
 
   const navLinksRef = useRef(null);
+  const indexSentinelRef = useRef(null);
+  const pillarsListRef = useRef(null);
+  const achievementsBandRef = useRef(null);
   const heroFrameRef = useRef(null);
   const heroTouchRef = useRef(null);
   const lightboxTouchRef = useRef(null);
@@ -1002,9 +1059,59 @@ export default function NitekClubLanding({
   });
   const { scrollYProgress: heroScrollProgress } = useScroll({
     target: heroFrameRef,
-    offset: ['start end', 'end start'],
+    offset: ['start start', 'end start'],
   });
-  const heroParallaxY = useTransform(heroScrollProgress, [0, 1], ['-3.5%', '3.5%']);
+  const smoothHeroProgress = useSpring(heroScrollProgress, {
+    stiffness: 220,
+    damping: 32,
+    mass: 0.2,
+  });
+  const heroParallaxY = useTransform(smoothHeroProgress, [0, 1], ['0%', '9%']);
+  const heroBgScale = useTransform(smoothHeroProgress, [0, 1], [1, 1.08]);
+  const heroBannerClip = useTransform(
+    smoothHeroProgress,
+    [0, 0.85],
+    ['inset(0% 0% 0% 0% round 0px)', 'inset(2.2% 2.8% 1.8% 2.8% round 22px)']
+  );
+  const heroBannerScale = useTransform(smoothHeroProgress, [0, 0.85], [1, 0.982]);
+  const heroCopyY = useTransform(smoothHeroProgress, [0, 0.85], [0, -30]);
+  const heroCopyScale = useTransform(smoothHeroProgress, [0, 0.85], [1, 0.968]);
+  const heroCopyOpacity = useTransform(smoothHeroProgress, [0, 0.38, 0.9], [1, 1, 0.28]);
+
+  const { scrollYProgress: pillarsScrollProgress } = useScroll({
+    target: pillarsListRef,
+    offset: ['start 88%', 'end 42%'],
+  });
+  const smoothPillarsProgress = useSpring(pillarsScrollProgress, {
+    stiffness: 210,
+    damping: 32,
+    mass: 0.2,
+  });
+
+  const { scrollYProgress: achievementsScrollProgress } = useScroll({
+    target: achievementsBandRef,
+    offset: ['start 96%', 'end 4%'],
+  });
+  const smoothAchievementsProgress = useSpring(achievementsScrollProgress, {
+    stiffness: 210,
+    damping: 32,
+    mass: 0.22,
+  });
+  const achievementsClip = useTransform(
+    smoothAchievementsProgress,
+    [0, 0.22, 0.78, 1],
+    [
+      'inset(18px 2.4% 18px 2.4% round 26px)',
+      'inset(0px 0% 0px 0% round 0px)',
+      'inset(0px 0% 0px 0% round 0px)',
+      'inset(14px 2% 14px 2% round 20px)',
+    ]
+  );
+  const achievementsScale = useTransform(
+    smoothAchievementsProgress,
+    [0, 0.22, 0.78, 1],
+    [0.986, 1, 1, 0.99]
+  );
 
   // Certificate Search States
   const certInputRef = useRef(null);
@@ -1613,6 +1720,23 @@ export default function NitekClubLanding({
     return () => observer.disconnect();
   }, []);
 
+  // Morph sticky index bar into floating capsule dock after scrolling past hero ledger
+  useEffect(() => {
+    const checkDocked = () => {
+      const rect = indexSentinelRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const next = rect.top <= 76;
+      setIsIndexDocked((prev) => (prev === next ? prev : next));
+    };
+    checkDocked();
+    window.addEventListener('scroll', checkDocked, { passive: true });
+    window.addEventListener('resize', checkDocked, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', checkDocked);
+      window.removeEventListener('resize', checkDocked);
+    };
+  }, []);
+
   // Auto-center active nav pill horizontally without vertical page jumps
   useEffect(() => {
     const container = navLinksRef.current;
@@ -1758,15 +1882,16 @@ export default function NitekClubLanding({
         animate={{ opacity: 1 }}
         transition={{ duration: 0.48, ease: EASE_OUT }}
       >
-        <div
+        <motion.div
           ref={heroFrameRef}
           className="nitek-hero-banner"
+          style={prefersReduced ? undefined : { clipPath: heroBannerClip, scale: heroBannerScale }}
           onTouchStart={handleHeroTouchStart}
           onTouchEnd={handleHeroTouchEnd}
         >
           <motion.div
             className="nitek-hero-bg-layer"
-            style={prefersReduced ? undefined : { y: heroParallaxY }}
+            style={prefersReduced ? undefined : { y: heroParallaxY, scale: heroBgScale }}
           >
             <AnimatePresence initial={false}>
               <motion.img
@@ -1784,7 +1909,14 @@ export default function NitekClubLanding({
 
           <div className="nitek-hero-overlay">
             <div className="nitek-hero-inner">
-              <div className="nitek-hero-copyplate">
+              <motion.div
+                className="nitek-hero-copyplate"
+                style={
+                  prefersReduced
+                    ? undefined
+                    : { y: heroCopyY, scale: heroCopyScale, opacity: heroCopyOpacity }
+                }
+              >
                 <h1 id="nitek-hero-heading" className="nitek-hero-title">
                   CLB Robotics &amp; IoT NITEK
                 </h1>
@@ -1821,10 +1953,10 @@ export default function NitekClubLanding({
                     Tra cứu chứng nhận
                   </button>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </div>
-        </div>
+        </motion.div>
 
         <div className="nitek-hero-ledger">
           <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh nền CLB NITEK">
@@ -2049,7 +2181,11 @@ export default function NitekClubLanding({
       </motion.section>
 
       {/* Editorial Section Index Bar */}
-      <nav className="nitek-index-bar" aria-label="Mục lục trang CLB NITEK">
+      <div ref={indexSentinelRef} className="nitek-index-sentinel" aria-hidden="true" />
+      <nav
+        className={`nitek-index-bar ${isIndexDocked ? 'is-docked' : ''}`}
+        aria-label="Mục lục trang CLB NITEK"
+      >
         <div ref={navLinksRef} className="nitek-index-links">
           {SECTION_NAV_ITEMS.map((item) => {
             const isActive = activeNavSection === item.id;
@@ -2119,7 +2255,7 @@ export default function NitekClubLanding({
           />
         </div>
 
-        <div className="nitek-specimen-list">
+        <div ref={pillarsListRef} className="nitek-specimen-list">
           {TECHNICAL_PILLARS.map((pillar, idx) => (
             <motion.article
               key={pillar.title}
@@ -2132,6 +2268,12 @@ export default function NitekClubLanding({
               <h3 className="nitek-specimen-title">{pillar.title}</h3>
               <p className="nitek-specimen-desc">{pillar.description}</p>
               <div className="nitek-specimen-tools">{pillar.tags.join(' · ')}</div>
+              {!prefersReduced && (
+                <DisciplineMorphRule
+                  progress={smoothPillarsProgress}
+                  range={[idx * 0.24, Math.min(1, idx * 0.24 + 0.44)]}
+                />
+              )}
             </motion.article>
           ))}
         </div>
@@ -2221,84 +2363,91 @@ export default function NitekClubLanding({
 
       {/* ACHIEVEMENTS SECTION (Full-Bleed Deep NITEK Midnight Band) */}
       <motion.section
+        ref={achievementsBandRef}
         id="nitek-achievements"
-        className="nitek-band nitek-band--navy"
+        className="nitek-band nitek-band--navy nitek-morph-bleed-band"
         aria-labelledby="nitek-achievements-heading"
-        {...revealMotion}
+        style={
+          prefersReduced
+            ? undefined
+            : { clipPath: achievementsClip, scale: achievementsScale }
+        }
       >
-        <div className="nitek-section-head">
-          <h2 id="nitek-achievements-heading" className="nitek-section-title">
-            Dấu ấn đấu trường Robotics &amp; <em>Học thuật 2026–2027</em>
-          </h2>
-          <p className="nitek-section-sub">
-            Thành tích nổi bật của đội tuyển Robotics và các thành viên NITEK được ghi nhận trên Fanpage chính thức của{'\u00A0'}CLB.
-          </p>
-        </div>
-
-        <div className="nitek-achievement-top">
-          <ScrollParallaxMedia
-            src={roboticsFinalsImg}
-            alt="Hai đội NITEK PRIME và NITEK ULTIMATE vào Vòng Chung kết Cuộc thi Sáng tạo Robotics TP. Huế 2026"
-            className="nitek-achievement-frame"
-            parallaxPct={3.5}
-          />
-
-          <div className="nitek-achievement-copy">
-            <h3 className="nitek-achievement-subhead">
-              Hai đội tuyển NITEK tiến vào Vòng Chung kết Robotics Thành phố Huế
-            </h3>
-            <p className="nitek-achievement-desc">
-              Vượt qua vòng tranh tài kịch tính với chủ đề “New Era — Kỷ nguyên vươn mình” do Thành Đoàn Huế và Trường ĐH Khoa học — ĐH Huế tổ chức, hai đại diện CLB NITEK giành vé bước vào Vòng Chung kết (12–13/12/2026).
+        <div className="nitek-band-inner">
+          <div className="nitek-section-head">
+            <h2 id="nitek-achievements-heading" className="nitek-section-title">
+              Dấu ấn đấu trường Robotics &amp; <em>Học thuật 2026–2027</em>
+            </h2>
+            <p className="nitek-section-sub">
+              Thành tích nổi bật của đội tuyển Robotics và các thành viên NITEK được ghi nhận trên Fanpage chính thức của{'\u00A0'}CLB.
             </p>
-            <div className="nitek-achievement-teams">
-              <span className="nitek-team-code">R3_001 · NITEK PRIME</span>
-              <span className="nitek-team-code">R3_002 · NITEK ULTIMATE</span>
-            </div>
           </div>
-        </div>
 
-        <div className="nitek-honors-ledger">
-          <div className="nitek-honor-col">
-            <div className="nitek-honor-head">
-              <h3 className="nitek-honor-title">Cuộc thi Ý tưởng Sáng tạo KHKT Cấp trường</h3>
-              <span className="nitek-honor-year">2026–2027</span>
-            </div>
+          <div className="nitek-achievement-top">
+            <ScrollParallaxMedia
+              src={roboticsFinalsImg}
+              alt="Hai đội NITEK PRIME và NITEK ULTIMATE vào Vòng Chung kết Cuộc thi Sáng tạo Robotics TP. Huế 2026"
+              className="nitek-achievement-frame"
+              parallaxPct={3.5}
+            />
 
-            <div className="nitek-honor-list">
-              {KHKT_SCHOOL_AWARDS.map((item) => (
-                <div key={item.name} className="nitek-honor-row">
-                  <div>
-                    <div className="nitek-honor-name">{item.name}</div>
-                    <div className="nitek-honor-sub">{item.detail}</div>
-                  </div>
-                  <span
-                    className={`nitek-honor-result ${
-                      item.badge === 'Giải Nhất' ? 'is-first' : ''
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                </div>
-              ))}
+            <div className="nitek-achievement-copy">
+              <h3 className="nitek-achievement-subhead">
+                Hai đội tuyển NITEK tiến vào Vòng Chung kết Robotics Thành phố Huế
+              </h3>
+              <p className="nitek-achievement-desc">
+                Vượt qua vòng tranh tài kịch tính với chủ đề “New Era — Kỷ nguyên vươn mình” do Thành Đoàn Huế và Trường ĐH Khoa học — ĐH Huế tổ chức, hai đại diện CLB NITEK giành vé bước vào Vòng Chung kết (12–13/12/2026).
+              </p>
+              <div className="nitek-achievement-teams">
+                <span className="nitek-team-code">R3_001 · NITEK PRIME</span>
+                <span className="nitek-team-code">R3_002 · NITEK ULTIMATE</span>
+              </div>
             </div>
           </div>
 
-          <div className="nitek-honor-col">
-            <div className="nitek-honor-head">
-              <h3 className="nitek-honor-title">Đội tuyển Học sinh giỏi Cấp Thành phố</h3>
-              <span className="nitek-honor-year">07 thành viên</span>
-            </div>
+          <div className="nitek-honors-ledger">
+            <div className="nitek-honor-col">
+              <div className="nitek-honor-head">
+                <h3 className="nitek-honor-title">Cuộc thi Ý tưởng Sáng tạo KHKT Cấp trường</h3>
+                <span className="nitek-honor-year">2026–2027</span>
+              </div>
 
               <div className="nitek-honor-list">
-              {HSG_CITY_TEAM.map((item) => (
-                <div key={item.name} className="nitek-honor-row">
-                  <div>
-                    <div className="nitek-honor-name">{item.name}</div>
-                    <div className="nitek-honor-sub">{item.detail}</div>
+                {KHKT_SCHOOL_AWARDS.map((item) => (
+                  <div key={item.name} className="nitek-honor-row">
+                    <div>
+                      <div className="nitek-honor-name">{item.name}</div>
+                      <div className="nitek-honor-sub">{item.detail}</div>
+                    </div>
+                    <span
+                      className={`nitek-honor-result ${
+                        item.badge === 'Giải Nhất' ? 'is-first' : ''
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
                   </div>
-                  <span className="nitek-honor-result">{item.team}</span>
-                </div>
-              ))}
+                ))}
+              </div>
+            </div>
+
+            <div className="nitek-honor-col">
+              <div className="nitek-honor-head">
+                <h3 className="nitek-honor-title">Đội tuyển Học sinh giỏi Cấp Thành phố</h3>
+                <span className="nitek-honor-year">07 thành viên</span>
+              </div>
+
+                <div className="nitek-honor-list">
+                {HSG_CITY_TEAM.map((item) => (
+                  <div key={item.name} className="nitek-honor-row">
+                    <div>
+                      <div className="nitek-honor-name">{item.name}</div>
+                      <div className="nitek-honor-sub">{item.detail}</div>
+                    </div>
+                    <span className="nitek-honor-result">{item.team}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

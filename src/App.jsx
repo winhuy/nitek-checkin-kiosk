@@ -267,7 +267,7 @@ function AppShell() {
               }}
             />
             <div className="header-brand-text">
-              <h1>NITEK CHECKIN</h1>
+              <h1>NITEK</h1>
               <span>Robotics & IoT Club</span>
             </div>
           </div>

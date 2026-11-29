@@ -28,7 +28,14 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .app-main {
   padding: 0 0 32px;
 }
 
-body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero) {
+body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero):not(.nitek-morph-bleed-band):not(.nitek-index-sentinel) {
+  max-width: 1400px;
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-morph-bleed-band > .nitek-band-inner {
   max-width: 1400px;
   width: 100%;
   margin-inline: auto;
@@ -205,7 +212,26 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   color: var(--nitek-navy-ink);
 }
 
+.nitek-band--navy.nitek-morph-bleed-band {
+  box-shadow: none;
+  clip-path: none;
+  will-change: clip-path, transform;
+}
+
+body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
+  box-shadow: 0 0 0 100vmax var(--band-bg);
+  clip-path: inset(0 -100vmax) !important;
+  transform: none !important;
+}
+
 /* ─── Flush Editorial Index Navigation Bar ─── */
+.nitek-index-sentinel {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
 .nitek-index-bar {
   display: flex;
   align-items: center;
@@ -215,6 +241,38 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   margin-bottom: clamp(28px, 4vw, 48px);
   border-bottom: 1px solid var(--nitek-line-strong);
   background: var(--nitek-bg);
+}
+
+@media (min-width: 961px) {
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > .nitek-index-bar {
+    position: sticky;
+    top: 72px;
+    z-index: 45;
+    border: 1px solid transparent;
+    border-bottom-color: var(--nitek-line-strong);
+    transition:
+      max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      padding 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.28s ease,
+      border-color 0.28s ease,
+      box-shadow 0.35s ease;
+  }
+
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > .nitek-index-bar.is-docked {
+    max-width: 1080px;
+    padding: 3px 22px;
+    border-radius: 999px;
+    background: var(--nitek-surface);
+    border-color: var(--nitek-line-strong);
+    box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.45);
+  }
+
+  .nitek-index-bar.is-docked .nitek-btn-utility {
+    border-color: transparent;
+    background: var(--nitek-surface-alt);
+    border-radius: 999px;
+  }
 }
 
 .nitek-index-links {
@@ -311,6 +369,11 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   touch-action: pan-y;
   user-select: none;
   border-bottom: 1px solid var(--nitek-line-strong);
+  will-change: clip-path, transform;
+}
+
+.nitek-morph-frame {
+  will-change: clip-path, transform;
 }
 
 .nitek-hero-bg-layer {
@@ -807,12 +870,12 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   height: 100%;
   object-fit: cover;
   display: block;
-  transform: scale(1.08);
+  transform: scale(1.03);
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nitek-project-row:hover .nitek-parallax-inner > img {
-  transform: scale(1.1);
+  transform: scale(1.06);
 }
 
 /* ─── Manifesto & 3-Row Specimen Disciplines ─── */
@@ -846,12 +909,24 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
 }
 
 .nitek-specimen-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr) minmax(0, 0.9fr);
   gap: 16px 36px;
   align-items: baseline;
   padding-block: 28px;
   border-bottom: 1px solid var(--nitek-line);
+}
+
+.nitek-specimen-morph-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--nitek-blue);
+  transform-origin: 0% 50%;
+  pointer-events: none;
 }
 
 .nitek-specimen-row:last-child {
@@ -945,6 +1020,13 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   cursor: pointer;
   display: block;
   touch-action: pan-y;
+}
+
+.nitek-facepass-morph-inner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
 }
 
 .nitek-facepass-photo-btn img {
@@ -1997,7 +2079,11 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
 
 /* ─── Responsive Breakpoints ─── */
 @media (max-width: 960px) {
-  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero) {
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero):not(.nitek-morph-bleed-band):not(.nitek-index-sentinel) {
+    padding-inline: 16px;
+  }
+
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-morph-bleed-band > .nitek-band-inner {
     padding-inline: 16px;
   }
 
@@ -2015,6 +2101,10 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
     clip-path: inset(0 -100vmax);
     margin-bottom: 24px;
     gap: 12px;
+  }
+
+  .nitek-index-bar.is-docked {
+    border-bottom-color: var(--nitek-line-hover);
   }
 
   .nitek-index-links {
@@ -2152,7 +2242,11 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
 }
 
 @media (max-width: 600px) {
-  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero) {
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(.nitek-hero):not(.nitek-morph-bleed-band):not(.nitek-index-sentinel) {
+    padding-inline: 12px;
+  }
+
+  body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-morph-bleed-band > .nitek-band-inner {
     padding-inline: 12px;
   }
 
@@ -2457,8 +2551,20 @@ body:has(.nitek-landing):not(:has(#btn-public-tab-event)) .nitek-landing > :not(
   .nitek-parallax-inner > img,
   .nitek-scrub-word,
   .nitek-iot-stage,
+  .nitek-index-bar,
   .nitek-hero-admin-slot {
     transition: none;
+  }
+
+  .nitek-morph-frame,
+  .nitek-hero-banner,
+  .nitek-band--navy.nitek-morph-bleed-band {
+    clip-path: none !important;
+    transform: none !important;
+  }
+
+  body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
+    clip-path: inset(0 -100vmax) !important;
   }
 
   .nitek-scrub-word {
