@@ -71,7 +71,7 @@ export function buildCertificateVerifyUrl(code, origin = '') {
     origin ||
     (typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://qr-checkin-app-wheat.vercel.app');
+      : 'https://nitekclubnh.vercel.app');
   const trimmedOrigin = String(baseOrigin).replace(/\/+$/, '');
   return `${trimmedOrigin}/?cert=${encodeURIComponent(cleanCode)}`;
 }

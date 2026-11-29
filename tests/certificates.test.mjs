@@ -41,8 +41,8 @@ test('generateNitekCertificateCode formats unambiguous uppercase prefix + 4 char
 });
 
 test('buildCertificateVerifyUrl builds clean query link', () => {
-  const url = buildCertificateVerifyUrl('N26-UTP1-5EEG', 'https://qr-checkin-app-wheat.vercel.app/');
-  assert.equal(url, 'https://qr-checkin-app-wheat.vercel.app/?cert=N26-UTP1-5EEG');
+  const url = buildCertificateVerifyUrl('N26-UTP1-5EEG', 'https://nitekclubnh.vercel.app/');
+  assert.equal(url, 'https://nitekclubnh.vercel.app/?cert=N26-UTP1-5EEG');
 });
 
 test('mapExcelRowToCertificate maps Vietnamese spreadsheet columns and formats date', () => {
