@@ -13,6 +13,8 @@ import logoImg from '../../assets/logo.jpg';
 import kitAssemblyImg from '../../assets/gallery/kit-assembly.jpg';
 import mentorCodingImg from '../../assets/gallery/mentor-coding.jpg';
 import nguyenHueStemTeamImg from '../../assets/gallery/nguyen-hue-stem-team.jpg';
+import nitekFullTeamImg from '../../assets/gallery/nitek-full-team.jpg';
+import facepassCheckinRealImg from '../../assets/gallery/facepass-checkin-real.jpg';
 import roboticsFinalsImg from '../../assets/gallery/robotics-finals-2026.jpg';
 import stemLabLectureImg from '../../assets/gallery/stem-lab-lecture.jpg';
 import teamDoiMoiImg from '../../assets/gallery/team-doi-moi.jpg';
@@ -68,6 +70,9 @@ const CLUB_EMAIL = 'nitekclub@gmail.com';
 const FACEPASS_SETTING_KEY = 'facepass_project_images';
 const FACEPASS_STORAGE_KEY = 'nitek_facepass_project_images_v1';
 const MAX_FACEPASS_IMAGES = 8;
+const HONOREES_SETTING_KEY = 'honored_member_posters';
+const HONOREES_STORAGE_KEY = 'nitek_honored_member_posters_v1';
+const MAX_HONOREE_POSTERS = 4;
 const EASE_OUT = [0.16, 1, 0.3, 1];
 const EASE_SETTLE = [0.22, 1, 0.36, 1];
 
@@ -75,6 +80,7 @@ const SECTION_NAV_ITEMS = [
   { id: 'nitek-pillars', label: 'Lĩnh vực' },
   { id: 'nitek-projects', label: 'Dự án' },
   { id: 'nitek-achievements', label: 'Thành tích' },
+  { id: 'nitek-honorees', label: 'Vinh danh' },
   { id: 'nitek-gallery', label: 'Tư liệu ảnh' },
   { id: 'nitek-team', label: 'Tổ chức' },
   { id: 'nitek-certificates', label: 'Chứng nhận', isCert: true },
@@ -83,9 +89,9 @@ const SECTION_NAV_ITEMS = [
 
 const HERO_SLIDES = [
   {
-    src: nguyenHueStemTeamImg,
-    alt: 'Thành viên CLB NITEK và học sinh tại Phòng STEM THPT Nguyễn Huệ',
-    caption: 'Phòng STEM Innovation',
+    src: nitekFullTeamImg,
+    alt: 'Tập thể thành viên và Ban Cố vấn CLB Robotics & IoT NITEK tại Phòng STEM THPT Nguyễn Huệ',
+    caption: 'Tập thể CLB NITEK',
   },
   {
     src: vexRobotCloseupImg,
@@ -96,6 +102,14 @@ const HERO_SLIDES = [
     src: stemLabLectureImg,
     alt: 'Hướng dẫn lập trình Robotics VEXcode tại CLB NITEK',
     caption: 'Thực hành VEXcode IQ',
+  },
+];
+
+const DEFAULT_FACEPASS_IMAGES = [
+  {
+    id: 'default-facepass-checkin',
+    src: facepassCheckinRealImg,
+    label: 'Học sinh điểm danh thực tế qua thiết bị Facepass (reTerminal DM)',
   },
 ];
 
@@ -383,10 +397,11 @@ const FACEPASS_PIPELINE_STAGES = [
 ];
 
 function parseFacepassImages(raw) {
-  if (!raw) return [];
+  if (raw === null || raw === undefined || raw === '') return DEFAULT_FACEPASS_IMAGES;
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) return DEFAULT_FACEPASS_IMAGES;
+    if (parsed.length === 0) return [];
     return parsed
       .filter((item) => item && typeof item.src === 'string' && item.src.trim())
       .slice(0, MAX_FACEPASS_IMAGES)
@@ -396,11 +411,35 @@ function parseFacepassImages(raw) {
         label: String(item.label || '').trim() || `Hình ảnh Facepass ${idx + 1}`,
       }));
   } catch {
+    return DEFAULT_FACEPASS_IMAGES;
+  }
+}
+
+function parseHonorees(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.src === 'string' && item.src.trim())
+      .slice(0, MAX_HONOREE_POSTERS)
+      .map((item, idx) => ({
+        id: item.id || `honoree-${idx}`,
+        src: item.src.trim(),
+        name: String(item.name || '').trim(),
+        achievement: String(item.achievement || '').trim(),
+      }));
+  } catch {
     return [];
   }
 }
 
-async function compressFacepassImageFile(file) {
+async function compressFacepassImageFile(
+  file,
+  maxDim = 1280,
+  quality = 0.82,
+  defaultLabel = 'Ảnh thực tế Facepass'
+) {
   if (!file || !file.type?.startsWith('image/')) {
     throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP).');
   }
@@ -414,7 +453,6 @@ async function compressFacepassImageFile(file) {
       el.src = objectUrl;
     });
 
-    const maxDim = 1280;
     const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
     const width = Math.max(1, Math.round((img.width || 800) * scale));
     const height = Math.max(1, Math.round((img.height || 600) * scale));
@@ -425,9 +463,9 @@ async function compressFacepassImageFile(file) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, width, height);
 
-    let dataUrl = canvas.toDataURL('image/webp', 0.82);
+    let dataUrl = canvas.toDataURL('image/webp', quality);
     if (!dataUrl.startsWith('data:image/webp')) {
-      dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
     }
 
     const cleanName = String(file.name || '')
@@ -436,9 +474,9 @@ async function compressFacepassImageFile(file) {
       .trim();
 
     return {
-      id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       src: dataUrl,
-      label: cleanName || 'Ảnh thực tế Facepass',
+      label: cleanName || defaultLabel,
     };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -952,15 +990,33 @@ export default function NitekClubLanding({
   // Facepass Showcase Images (synced with Supabase system_settings + localStorage fallback)
   const [facepassImages, setFacepassImages] = useState(() => {
     try {
-      return parseFacepassImages(localStorage.getItem(FACEPASS_STORAGE_KEY));
+      const cached = localStorage.getItem(FACEPASS_STORAGE_KEY);
+      return parseFacepassImages(cached);
     } catch {
-      return [];
+      return DEFAULT_FACEPASS_IMAGES;
     }
   });
   const [facepassSlideIndex, setFacepassSlideIndex] = useState(0);
   const [facepassSaving, setFacepassSaving] = useState(false);
   const [facepassStatusMsg, setFacepassStatusMsg] = useState('');
   const facepassStatusTimerRef = useRef(null);
+
+  // Honored Member Posters (1-4 adaptive layout synced with Supabase system_settings)
+  const [honorees, setHonorees] = useState(() => {
+    try {
+      return parseHonorees(localStorage.getItem(HONOREES_STORAGE_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const [honoreesSaving, setHonoreesSaving] = useState(false);
+  const [honoreesStatusMsg, setHonoreesStatusMsg] = useState('');
+  const [showHonoreeUrlForm, setShowHonoreeUrlForm] = useState(false);
+  const [honoreeUrlInput, setHonoreeUrlInput] = useState('');
+  const [honoreeNameInput, setHonoreeNameInput] = useState('');
+  const [honoreeAchInput, setHonoreeAchInput] = useState('');
+  const honoreeFileInputRef = useRef(null);
+  const honoreeStatusTimerRef = useRef(null);
 
   const flashFacepassStatus = (msg) => {
     if (facepassStatusTimerRef.current) {
@@ -972,9 +1028,20 @@ export default function NitekClubLanding({
     }
   };
 
+  const flashHonoreesStatus = (msg) => {
+    if (honoreeStatusTimerRef.current) {
+      clearTimeout(honoreeStatusTimerRef.current);
+    }
+    setHonoreesStatusMsg(msg);
+    if (msg) {
+      honoreeStatusTimerRef.current = setTimeout(() => setHonoreesStatusMsg(''), 2600);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (facepassStatusTimerRef.current) clearTimeout(facepassStatusTimerRef.current);
+      if (honoreeStatusTimerRef.current) clearTimeout(honoreeStatusTimerRef.current);
     };
   }, []);
 
@@ -984,33 +1051,53 @@ export default function NitekClubLanding({
 
     supabase
       .from('system_settings')
-      .select('value')
-      .eq('key', FACEPASS_SETTING_KEY)
-      .maybeSingle()
+      .select('key, value')
+      .in('key', [FACEPASS_SETTING_KEY, HONOREES_SETTING_KEY])
       .then(({ data, error }) => {
-        if (!active || error || !data?.value) return;
-        const parsed = parseFacepassImages(data.value);
-        setFacepassImages(parsed);
-        try {
-          localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
-        } catch {
-          // ignore storage quota errors
+        if (!active || error || !Array.isArray(data)) return;
+        for (const row of data) {
+          if (row.key === FACEPASS_SETTING_KEY && row.value) {
+            const parsed = parseFacepassImages(row.value);
+            setFacepassImages(parsed);
+            try {
+              localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
+            } catch {
+              // ignore quota errors
+            }
+          } else if (row.key === HONOREES_SETTING_KEY && row.value) {
+            const parsedHonorees = parseHonorees(row.value);
+            setHonorees(parsedHonorees);
+            try {
+              localStorage.setItem(HONOREES_STORAGE_KEY, JSON.stringify(parsedHonorees));
+            } catch {
+              // ignore quota errors
+            }
+          }
         }
       });
 
     const channel = supabase
-      .channel('facepass-project-images-rt')
+      .channel('nitek-landing-media-rt')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
-          if (payload?.new?.key === FACEPASS_SETTING_KEY) {
+          const key = payload?.new?.key;
+          if (key === FACEPASS_SETTING_KEY) {
             const parsed = parseFacepassImages(payload.new.value);
             setFacepassImages(parsed);
             try {
               localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
             } catch {
-              // ignore storage quota errors
+              // ignore quota errors
+            }
+          } else if (key === HONOREES_SETTING_KEY) {
+            const parsedHonorees = parseHonorees(payload.new.value);
+            setHonorees(parsedHonorees);
+            try {
+              localStorage.setItem(HONOREES_STORAGE_KEY, JSON.stringify(parsedHonorees));
+            } catch {
+              // ignore quota errors
             }
           }
         }
@@ -1110,6 +1197,119 @@ export default function NitekClubLanding({
   const handleRemoveFacepassImage = async (targetIndex) => {
     const nextList = facepassImages.filter((_, i) => i !== targetIndex);
     await persistFacepassImages(nextList, 'Đã xóa ảnh');
+  };
+
+  const persistHonorees = async (nextList, feedbackLabel = 'Đã cập nhật bảng vinh danh') => {
+    const trimmed = nextList.slice(0, MAX_HONOREE_POSTERS);
+    setHonorees(trimmed);
+    try {
+      localStorage.setItem(HONOREES_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      flashHonoreesStatus('Bộ nhớ trình duyệt đã đầy, đang đồng bộ lên máy chủ...');
+    }
+
+    if (!supabase) {
+      flashHonoreesStatus(feedbackLabel);
+      return true;
+    }
+
+    setHonoreesSaving(true);
+    try {
+      const { error } = await supabase.from('system_settings').upsert({
+        key: HONOREES_SETTING_KEY,
+        value: JSON.stringify(trimmed),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        flashHonoreesStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
+        return false;
+      }
+      flashHonoreesStatus(feedbackLabel);
+      return true;
+    } catch {
+      flashHonoreesStatus('Đã lưu trên thiết bị');
+      return false;
+    } finally {
+      setHonoreesSaving(false);
+    }
+  };
+
+  const handleUploadHonoreePosters = async (files) => {
+    const remainingSlots = MAX_HONOREE_POSTERS - honorees.length;
+    if (remainingSlots <= 0) {
+      flashHonoreesStatus(`Tối đa ${MAX_HONOREE_POSTERS} poster thành viên.`);
+      return;
+    }
+    setHonoreesSaving(true);
+    try {
+      const selected = files.slice(0, remainingSlots);
+      const uploaded = [];
+      for (const file of selected) {
+        const compressed = await compressFacepassImageFile(
+          file,
+          1440,
+          0.85,
+          ''
+        );
+        uploaded.push({
+          id: compressed.id,
+          src: compressed.src,
+          name: compressed.label,
+          achievement: '',
+        });
+      }
+      if (uploaded.length > 0) {
+        const nextList = [...honorees, ...uploaded];
+        await persistHonorees(nextList, `Đã tải lên ${uploaded.length} poster vinh danh`);
+      }
+    } catch (err) {
+      flashHonoreesStatus(err?.message || 'Không thể tải poster lên.');
+    } finally {
+      setHonoreesSaving(false);
+    }
+  };
+
+  const handleAddHonoreeUrl = async (e) => {
+    e.preventDefault();
+    const cleanUrl = String(honoreeUrlInput || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      flashHonoreesStatus('Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://');
+      return;
+    }
+    if (honorees.length >= MAX_HONOREE_POSTERS) {
+      flashHonoreesStatus(`Tối đa ${MAX_HONOREE_POSTERS} poster thành viên.`);
+      return;
+    }
+    const newItem = {
+      id: `honoree-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      src: cleanUrl,
+      name: String(honoreeNameInput || '').trim(),
+      achievement: String(honoreeAchInput || '').trim(),
+    };
+    const nextList = [...honorees, newItem];
+    setHonoreeUrlInput('');
+    setHonoreeNameInput('');
+    setHonoreeAchInput('');
+    setShowHonoreeUrlForm(false);
+    await persistHonorees(nextList, 'Đã thêm poster vinh danh');
+  };
+
+  const handleHonoreeFieldChange = (id, field, value) => {
+    setHonorees((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)));
+  };
+
+  const handleMoveHonoree = async (index, dir) => {
+    const target = index + dir;
+    if (target < 0 || target >= honorees.length) return;
+    const nextList = [...honorees];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(target, 0, moved);
+    await persistHonorees(nextList, 'Đã cập nhật thứ tự');
+  };
+
+  const handleRemoveHonoree = async (id) => {
+    const nextList = honorees.filter((item) => item.id !== id);
+    await persistHonorees(nextList, 'Đã xóa poster vinh danh');
   };
 
   const revealMotion = prefersReduced
@@ -1344,6 +1544,118 @@ export default function NitekClubLanding({
         />
       )}
 
+      {/* FULL-BLEED TOP HERO BACKGROUND STAGE */}
+      <motion.section
+        className="nitek-hero"
+        aria-labelledby="nitek-hero-heading"
+        initial={prefersReduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.48, ease: EASE_OUT }}
+      >
+        <div
+          ref={heroFrameRef}
+          className="nitek-hero-banner"
+          onTouchStart={handleHeroTouchStart}
+          onTouchEnd={handleHeroTouchEnd}
+        >
+          <motion.div
+            className="nitek-hero-bg-layer"
+            style={prefersReduced ? undefined : { y: heroParallaxY }}
+          >
+            <AnimatePresence mode="wait">
+              <motion.img
+                key={currentHeroSlide.caption}
+                src={currentHeroSlide.src}
+                alt={currentHeroSlide.alt}
+                className="nitek-hero-bg-img"
+                initial={prefersReduced ? false : { opacity: 0.4 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReduced ? undefined : { opacity: 0.4 }}
+                transition={{ duration: 0.32, ease: EASE_OUT }}
+              />
+            </AnimatePresence>
+          </motion.div>
+
+          <div className="nitek-hero-overlay">
+            <div className="nitek-hero-inner">
+              <div className="nitek-hero-copyplate">
+                <h1 id="nitek-hero-heading" className="nitek-hero-title">
+                  CLB Robotics &amp; IoT NITEK
+                </h1>
+                <p className="nitek-hero-place">
+                  Phòng STEM Innovation — Trường THPT Nguyễn Huệ, TP. Huế
+                </p>
+                <p className="nitek-hero-desc">
+                  Không gian học thuật và chế tạo thực nghiệm dành cho học sinh yêu thích Robotics, mạch tự động hóa ESP32 và thiết kế số — <em>nơi những đam mê công nghệ được đánh thức</em>.
+                </p>
+
+                <div className="nitek-cta-row">
+                  <button
+                    id="btn-hero-join-nitek"
+                    type="button"
+                    className="nitek-btn-primary"
+                    onClick={() => setShowJoinModal(true)}
+                  >
+                    Đăng ký tham gia <IconArrowUpRight size={15} />
+                  </button>
+                  <button
+                    id="btn-hero-explore-projects"
+                    type="button"
+                    className="nitek-btn-hero-secondary"
+                    onClick={() => scrollToSection('nitek-projects')}
+                  >
+                    Xem dự án thực nghiệm
+                  </button>
+                  <button
+                    id="btn-hero-verify-cert"
+                    type="button"
+                    className="nitek-btn-hero-link"
+                    onClick={() => scrollToSection('nitek-certificates', true)}
+                  >
+                    Tra cứu chứng nhận
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="nitek-hero-ledger">
+          <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh nền CLB NITEK">
+            {HERO_SLIDES.map((sl, idx) => (
+              <button
+                key={sl.caption}
+                type="button"
+                role="tab"
+                aria-selected={heroSlideIndex === idx}
+                className={`nitek-hero-chapter-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
+                onClick={() => setHeroSlideIndex(idx)}
+              >
+                {sl.caption}
+              </button>
+            ))}
+          </div>
+
+          <div className="nitek-hero-session-inline">
+            <div className="nitek-hero-session-copy">
+              <span className="nitek-hero-session-title">
+                {nextSession ? nextSession.title : 'Sinh hoạt định kỳ tại Phòng STEM'}
+              </span>
+              <span className="nitek-hero-session-status">
+                {sessionStatus?.label || 'Sinh hoạt định kỳ'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="nitek-btn-link"
+              onClick={() => scrollToSection('nitek-members')}
+            >
+              Lấy mã QR điểm danh <IconArrowUpRight size={14} />
+            </button>
+          </div>
+        </div>
+      </motion.section>
+
       {/* Editorial Section Index Bar */}
       <nav className="nitek-index-bar" aria-label="Mục lục trang CLB NITEK">
         <div ref={navLinksRef} className="nitek-index-links">
@@ -1395,121 +1707,6 @@ export default function NitekClubLanding({
           )}
         </div>
       </nav>
-
-      {/* HERO MONOGRAPH MASTHEAD & FULL-WIDTH CINEMA STAGE */}
-      <motion.section
-        className="nitek-hero"
-        aria-labelledby="nitek-hero-heading"
-        initial={prefersReduced ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.48, ease: EASE_OUT }}
-      >
-        <div className="nitek-hero-masthead">
-          <div className="nitek-hero-headcol">
-            <h1 id="nitek-hero-heading" className="nitek-hero-title">
-              CLB Robotics &amp; IoT NITEK
-            </h1>
-            <p className="nitek-hero-place">
-              Phòng STEM Innovation — Trường THPT Nguyễn Huệ, TP. Huế
-            </p>
-          </div>
-
-          <div className="nitek-hero-leadcol">
-            <p className="nitek-hero-desc">
-              Không gian học thuật và chế tạo thực nghiệm dành cho học sinh yêu thích Robotics, mạch tự động hóa ESP32 và thiết kế số — <em>nơi những đam mê công nghệ được đánh thức</em>.
-            </p>
-
-            <div className="nitek-cta-row">
-              <button
-                id="btn-hero-join-nitek"
-                type="button"
-                className="nitek-btn-primary"
-                onClick={() => setShowJoinModal(true)}
-              >
-                Đăng ký tham gia <IconArrowUpRight size={15} />
-              </button>
-              <button
-                id="btn-hero-explore-projects"
-                type="button"
-                className="nitek-btn-outline"
-                onClick={() => scrollToSection('nitek-projects')}
-              >
-                Xem dự án thực nghiệm
-              </button>
-              <button
-                id="btn-hero-verify-cert"
-                type="button"
-                className="nitek-btn-link"
-                onClick={() => scrollToSection('nitek-certificates', true)}
-              >
-                Tra cứu chứng nhận
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="nitek-hero-cinema">
-          <div
-            ref={heroFrameRef}
-            className="nitek-hero-frame"
-            onTouchStart={handleHeroTouchStart}
-            onTouchEnd={handleHeroTouchEnd}
-          >
-            <motion.div
-              className="nitek-parallax-inner"
-              style={prefersReduced ? undefined : { y: heroParallaxY }}
-            >
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={currentHeroSlide.caption}
-                  src={currentHeroSlide.src}
-                  alt={currentHeroSlide.alt}
-                  className="nitek-hero-frame-img"
-                  initial={prefersReduced ? false : { opacity: 0.35 }}
-                  animate={{ opacity: 1 }}
-                  exit={prefersReduced ? undefined : { opacity: 0.35 }}
-                  transition={{ duration: 0.3, ease: EASE_OUT }}
-                />
-              </AnimatePresence>
-            </motion.div>
-          </div>
-
-          <div className="nitek-hero-ledger">
-            <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh hoạt động CLB NITEK">
-              {HERO_SLIDES.map((sl, idx) => (
-                <button
-                  key={sl.caption}
-                  type="button"
-                  role="tab"
-                  aria-selected={heroSlideIndex === idx}
-                  className={`nitek-hero-chapter-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
-                  onClick={() => setHeroSlideIndex(idx)}
-                >
-                  {sl.caption}
-                </button>
-              ))}
-            </div>
-
-            <div className="nitek-hero-session-inline">
-              <div className="nitek-hero-session-copy">
-                <span className="nitek-hero-session-title">
-                  {nextSession ? nextSession.title : 'Sinh hoạt định kỳ tại Phòng STEM'}
-                </span>
-                <span className="nitek-hero-session-status">
-                  {sessionStatus?.label || 'Sinh hoạt định kỳ'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="nitek-btn-link"
-                onClick={() => scrollToSection('nitek-members')}
-              >
-                Lấy mã QR điểm danh <IconArrowUpRight size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </motion.section>
 
       {/* MANIFESTO & TECHNICAL DISCIPLINES (Warm Archival Surface) */}
       <motion.section
@@ -1700,7 +1897,7 @@ export default function NitekClubLanding({
               <span className="nitek-honor-year">07 thành viên</span>
             </div>
 
-            <div className="nitek-honor-list">
+              <div className="nitek-honor-list">
               {HSG_CITY_TEAM.map((item) => (
                 <div key={item.name} className="nitek-honor-row">
                   <div>
@@ -1713,6 +1910,221 @@ export default function NitekClubLanding({
             </div>
           </div>
         </div>
+      </motion.section>
+
+      {/* HONOREES SECTION (Vinh danh — Adaptive 1 to 4 Member Posters + Admin Upload) */}
+      <motion.section
+        id="nitek-honorees"
+        className="nitek-band"
+        aria-labelledby="nitek-honorees-heading"
+        {...revealMotion}
+      >
+        <div className="nitek-section-head">
+          <h2 id="nitek-honorees-heading" className="nitek-section-title">
+            Vinh danh <em>Gương mặt tiêu biểu</em>
+          </h2>
+          <p className="nitek-section-sub">
+            Tôn vinh những thành viên có đóng góp xuất sắc trong nghiên cứu kỹ thuật, thi đấu Robotics và hoạt động phong trào của CLB{'\u00A0'}NITEK.
+          </p>
+        </div>
+
+        {honorees.length > 0 ? (
+          <div className="nitek-honorees-grid" data-count={honorees.length}>
+            {honorees.map((item, idx) => (
+              <motion.div
+                key={item.id}
+                className="nitek-honoree-item"
+                initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.2), ease: EASE_SETTLE }}
+              >
+                <button
+                  type="button"
+                  className="nitek-honoree-poster-btn"
+                  onClick={() =>
+                    setLightboxState({
+                      items: honorees.map((h, hIdx) => ({
+                        src: h.src,
+                        alt: h.name ? `Poster vinh danh ${h.name}` : `Poster vinh danh thành viên NITEK ${hIdx + 1}`,
+                        context: 'Vinh danh thành viên · CLB Robotics & IoT NITEK',
+                        title: h.name || `Thành viên tiêu biểu #${hIdx + 1}`,
+                        caption: h.achievement || 'Thành viên có thành tích và đóng góp nổi bật của CLB NITEK.',
+                      })),
+                      index: idx,
+                    })
+                  }
+                  aria-label={
+                    item.name
+                      ? `Phóng to poster vinh danh: ${item.name}`
+                      : `Phóng to poster vinh danh thành viên ${idx + 1}`
+                  }
+                >
+                  <img
+                    src={item.src}
+                    alt={item.name ? `Poster vinh danh ${item.name}` : `Poster vinh danh NITEK ${idx + 1}`}
+                    className="nitek-honoree-poster-img"
+                    loading="lazy"
+                  />
+                </button>
+
+                {(item.name || item.achievement) && !isAdminOrReception && (
+                  <div className="nitek-honoree-meta">
+                    {item.name && <div className="nitek-leader-name">{item.name}</div>}
+                    {item.achievement && (
+                      <div className="nitek-leader-role is-president">{item.achievement}</div>
+                    )}
+                  </div>
+                )}
+
+                {isAdminOrReception && (
+                  <div className="nitek-honoree-edit-box">
+                    <input
+                      type="text"
+                      className="nitek-honoree-field"
+                      placeholder="Họ và tên (tùy chọn)"
+                      value={item.name}
+                      onChange={(e) => handleHonoreeFieldChange(item.id, 'name', e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="nitek-honoree-field"
+                      placeholder="Danh hiệu / Thành tích (tùy chọn)"
+                      value={item.achievement}
+                      onChange={(e) => handleHonoreeFieldChange(item.id, 'achievement', e.target.value)}
+                    />
+                    <div className="nitek-honoree-actions">
+                      <button
+                        type="button"
+                        className="nitek-btn-utility"
+                        disabled={honoreesSaving}
+                        onClick={() => persistHonorees(honorees, 'Đã lưu thông tin poster')}
+                      >
+                        <IconCheck size={13} /> Lưu
+                      </button>
+                      {honorees.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="nitek-btn-utility"
+                            disabled={honoreesSaving || idx === 0}
+                            onClick={() => handleMoveHonoree(idx, -1)}
+                            aria-label="Di chuyển sang trái"
+                          >
+                            ←
+                          </button>
+                          <button
+                            type="button"
+                            className="nitek-btn-utility"
+                            disabled={honoreesSaving || idx === honorees.length - 1}
+                            onClick={() => handleMoveHonoree(idx, 1)}
+                            aria-label="Di chuyển sang phải"
+                          >
+                            →
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="nitek-btn-utility nitek-btn-utility--danger"
+                        disabled={honoreesSaving}
+                        onClick={() => handleRemoveHonoree(item.id)}
+                      >
+                        <IconTrash size={13} /> Xóa
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <div className="nitek-honorees-empty">
+            Chuyên mục cập nhật poster vinh danh các cá nhân tiêu biểu theo từng đợt hoạt động của CLB{'\u00A0'}NITEK.
+          </div>
+        )}
+
+        {isAdminOrReception && (
+          <div className="nitek-honorees-admin">
+            <input
+              ref={honoreeFileInputRef}
+              id="input-honoree-posters"
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                if (files.length > 0) {
+                  handleUploadHonoreePosters(files);
+                }
+                e.target.value = '';
+              }}
+            />
+
+            <button
+              id="btn-upload-honoree-poster"
+              type="button"
+              className="nitek-btn-primary nitek-btn-compact"
+              disabled={honoreesSaving || honorees.length >= MAX_HONOREE_POSTERS}
+              onClick={() => honoreeFileInputRef.current?.click()}
+            >
+              <IconUpload size={14} /> Tải poster vinh danh ({honorees.length}/{MAX_HONOREE_POSTERS})
+            </button>
+
+            <button
+              type="button"
+              className="nitek-btn-utility"
+              disabled={honoreesSaving || honorees.length >= MAX_HONOREE_POSTERS}
+              onClick={() => setShowHonoreeUrlForm((v) => !v)}
+            >
+              <IconPlus size={13} /> Thêm poster bằng link
+            </button>
+
+            {(honoreesSaving || honoreesStatusMsg) && (
+              <span className="nitek-facepass-status">
+                {honoreesSaving ? 'Đang lưu & đồng bộ...' : honoreesStatusMsg}
+              </span>
+            )}
+
+            {showHonoreeUrlForm && (
+              <form className="nitek-facepass-url-form" onSubmit={handleAddHonoreeUrl}>
+                <input
+                  type="url"
+                  className="nitek-facepass-url-input"
+                  placeholder="Dán link ảnh poster (https://...)"
+                  value={honoreeUrlInput}
+                  onChange={(e) => setHonoreeUrlInput(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  className="nitek-facepass-label-input"
+                  placeholder="Họ và tên thành viên (tùy chọn)"
+                  value={honoreeNameInput}
+                  onChange={(e) => setHonoreeNameInput(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="nitek-facepass-label-input"
+                  placeholder="Danh hiệu / Thành tích (tùy chọn)"
+                  value={honoreeAchInput}
+                  onChange={(e) => setHonoreeAchInput(e.target.value)}
+                />
+                <button type="submit" className="nitek-btn-primary nitek-btn-compact" disabled={honoreesSaving}>
+                  Thêm poster
+                </button>
+                <button
+                  type="button"
+                  className="nitek-btn-utility"
+                  onClick={() => setShowHonoreeUrlForm(false)}
+                >
+                  Đóng
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </motion.section>
 
       {/* EDITORIAL CONTACT-SHEET PHOTO ARCHIVE (Zero Captions Under Photos) */}
