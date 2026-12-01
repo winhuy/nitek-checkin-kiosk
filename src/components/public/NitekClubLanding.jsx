@@ -238,34 +238,6 @@ const FEATURED_PROJECTS = [
   },
 ];
 
-const KHKT_SCHOOL_AWARDS = [
-  {
-    name: 'Hồ Lê Hoàng Minh',
-    detail: 'Chủ nhiệm CLB · Lớp 12/5',
-    badge: 'Giải Nhất',
-  },
-  {
-    name: 'Huỳnh Quốc Huy',
-    detail: 'Trưởng ban Truyền thông',
-    badge: 'Giải Nhất',
-  },
-  {
-    name: 'Đỗ Việt Khôi',
-    detail: 'Ban Truyền thông · Lớp 12/14',
-    badge: 'Giải Khuyến Khích',
-  },
-];
-
-const HSG_CITY_TEAM = [
-  { name: 'Phan Công Hoàng', detail: 'Trưởng ban Chuyên môn · Lớp 12/7', team: 'ĐT Tin học' },
-  { name: 'Hồ Lê Hoàng Minh', detail: 'Chủ nhiệm CLB · Lớp 12/5', team: 'ĐT Tin học' },
-  { name: 'Hoàng Ngọc Tuấn Anh', detail: 'Ban Chuyên môn · Lớp 11/5', team: 'ĐT Tin học' },
-  { name: 'Nguyễn Quốc Thắng', detail: 'Trưởng tiểu ban Thiết kế · Lớp 12/5', team: 'ĐT Toán học' },
-  { name: 'Phạm Bùi Thảo Chi', detail: 'Ban Hậu cần · Lớp 12/1', team: 'ĐT Vật lý' },
-  { name: 'Đỗ Việt Khôi', detail: 'Ban Truyền thông · Lớp 12/14', team: 'ĐT Anh văn' },
-  { name: 'Trần Đại An', detail: 'Trưởng tiểu ban Hình ảnh · Lớp 12/5', team: 'ĐT Anh văn' },
-];
-
 const ADVISORY_BOARD = {
   poster: banCoVanImg,
   posterAlt: 'Ban Cố vấn CLB Robotics & IoT NITEK — Thầy Trần Thiện Lân và Cô Hoàng Thanh Đạm',
@@ -1593,24 +1565,6 @@ export default function NitekClubLanding({
     await persistHeroSlides(nextSlides, `Đã cập nhật ảnh nền 0${slotIdx + 1}`);
   };
 
-  const handleHeroCaptionChange = (slotIdx, value) => {
-    setHeroSlides((prev) =>
-      prev.map((slide, idx) => (idx === slotIdx ? { ...slide, caption: value } : slide))
-    );
-  };
-
-  const handleSaveHeroCaptions = async () => {
-    const cleaned = heroSlides.map((slide, idx) => {
-      const cap = String(slide.caption || '').trim() || DEFAULT_HERO_SLIDES[idx].caption;
-      return {
-        ...slide,
-        caption: cap,
-        alt: `Ảnh nền ${idx + 1}: ${cap}`,
-      };
-    });
-    await persistHeroSlides(cleaned, 'Đã lưu chú thích 3 ảnh nền');
-  };
-
   const handleResetHeroSlide = async (slotIdx) => {
     const fallback = DEFAULT_HERO_SLIDES[slotIdx] || DEFAULT_HERO_SLIDES[0];
     const nextSlides = heroSlides.map((slide, idx) => (idx === slotIdx ? fallback : slide));
@@ -1954,26 +1908,65 @@ export default function NitekClubLanding({
                   </button>
                 </div>
               </motion.div>
+
+              <motion.div
+                className="nitek-hero-nav-arrows"
+                role="group"
+                aria-label="Điều hướng ảnh nền CLB NITEK"
+                style={prefersReduced ? undefined : { opacity: heroCopyOpacity }}
+              >
+                <button
+                  id="btn-hero-prev-slide"
+                  type="button"
+                  className="nitek-hero-arrow-btn"
+                  aria-label="Ảnh nền trước"
+                  onClick={() =>
+                    setHeroSlideIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
+                  }
+                >
+                  <svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="19" y1="12" x2="5" y2="12" />
+                    <polyline points="12 19 5 12 12 5" />
+                  </svg>
+                </button>
+                <button
+                  id="btn-hero-next-slide"
+                  type="button"
+                  className="nitek-hero-arrow-btn"
+                  aria-label="Ảnh nền tiếp theo"
+                  onClick={() => setHeroSlideIndex((prev) => (prev + 1) % heroSlides.length)}
+                >
+                  <svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                    <polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </button>
+              </motion.div>
             </div>
           </div>
         </motion.div>
 
         <div className="nitek-hero-ledger">
-          <div className="nitek-hero-chapters" role="tablist" aria-label="Chọn ảnh nền CLB NITEK">
-            {heroSlides.map((sl, idx) => (
-              <button
-                key={sl.id}
-                type="button"
-                role="tab"
-                aria-selected={heroSlideIndex === idx}
-                className={`nitek-hero-chapter-btn ${heroSlideIndex === idx ? 'is-active' : ''}`}
-                onClick={() => setHeroSlideIndex(idx)}
-              >
-                {sl.caption}
-              </button>
-            ))}
-          </div>
-
           <div className="nitek-hero-session-inline">
             <div className="nitek-hero-session-copy">
               <span className="nitek-hero-session-title">
@@ -1983,26 +1976,28 @@ export default function NitekClubLanding({
                 {sessionStatus?.label || 'Sinh hoạt định kỳ'}
               </span>
             </div>
-            <button
-              type="button"
-              className="nitek-btn-link"
-              onClick={() => scrollToSection('nitek-members')}
-            >
-              Lấy mã QR điểm danh <IconArrowUpRight size={14} />
-            </button>
-            {isAdminOrReception && (
+            <div className="nitek-hero-ledger-actions">
               <button
-                id="btn-toggle-hero-slides-admin"
                 type="button"
-                className="nitek-btn-outline nitek-btn-compact"
-                aria-expanded={showHeroAdminEditor}
-                aria-controls="nitek-hero-admin-panel"
-                onClick={() => setShowHeroAdminEditor((prev) => !prev)}
+                className="nitek-btn-link"
+                onClick={() => scrollToSection('nitek-members')}
               >
-                <IconSettings size={14} />
-                <span>{showHeroAdminEditor ? 'Đóng chỉnh sửa nền' : 'Đổi 3 ảnh nền'}</span>
+                Lấy mã QR điểm danh <IconArrowUpRight size={14} />
               </button>
-            )}
+              {isAdminOrReception && (
+                <button
+                  id="btn-toggle-hero-slides-admin"
+                  type="button"
+                  className="nitek-btn-outline nitek-btn-compact"
+                  aria-expanded={showHeroAdminEditor}
+                  aria-controls="nitek-hero-admin-panel"
+                  onClick={() => setShowHeroAdminEditor((prev) => !prev)}
+                >
+                  <IconSettings size={14} />
+                  <span>{showHeroAdminEditor ? 'Đóng chỉnh sửa nền' : 'Đổi 3 ảnh nền'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -2023,15 +2018,6 @@ export default function NitekClubLanding({
               <div className="nitek-hero-admin-head-actions">
                 <button
                   type="button"
-                  className="nitek-btn-primary nitek-btn-compact"
-                  disabled={heroSlidesSaving}
-                  onClick={handleSaveHeroCaptions}
-                >
-                  <IconCheck size={14} />
-                  <span>{heroSlidesSaving ? 'Đang lưu...' : 'Lưu chú thích 3 ảnh'}</span>
-                </button>
-                <button
-                  type="button"
                   className="nitek-btn-outline nitek-btn-compact"
                   disabled={heroSlidesSaving}
                   onClick={handleResetAllHeroSlides}
@@ -2045,8 +2031,7 @@ export default function NitekClubLanding({
             <div className="nitek-hero-admin-grid">
               {heroSlides.map((slide, idx) => {
                 const defaultSlide = DEFAULT_HERO_SLIDES[idx];
-                const isCustom =
-                  slide.src !== defaultSlide.src || slide.caption !== defaultSlide.caption;
+                const isCustom = slide.src !== defaultSlide.src;
                 const isActive = heroSlideIndex === idx;
                 return (
                   <div
@@ -2082,18 +2067,6 @@ export default function NitekClubLanding({
                     >
                       <img src={slide.src} alt={slide.alt} />
                     </button>
-
-                    <label className="nitek-hero-admin-field">
-                      <span className="nitek-hero-admin-label">Chú thích tab 0{idx + 1}</span>
-                      <input
-                        type="text"
-                        className="nitek-hero-admin-input"
-                        value={slide.caption}
-                        maxLength={48}
-                        placeholder={defaultSlide.caption}
-                        onChange={(e) => handleHeroCaptionChange(idx, e.target.value)}
-                      />
-                    </label>
 
                     <input
                       ref={(el) => {
@@ -2401,52 +2374,6 @@ export default function NitekClubLanding({
               <div className="nitek-achievement-teams">
                 <span className="nitek-team-code">R3_001 · NITEK PRIME</span>
                 <span className="nitek-team-code">R3_002 · NITEK ULTIMATE</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="nitek-honors-ledger">
-            <div className="nitek-honor-col">
-              <div className="nitek-honor-head">
-                <h3 className="nitek-honor-title">Cuộc thi Ý tưởng Sáng tạo KHKT Cấp trường</h3>
-                <span className="nitek-honor-year">2026–2027</span>
-              </div>
-
-              <div className="nitek-honor-list">
-                {KHKT_SCHOOL_AWARDS.map((item) => (
-                  <div key={item.name} className="nitek-honor-row">
-                    <div>
-                      <div className="nitek-honor-name">{item.name}</div>
-                      <div className="nitek-honor-sub">{item.detail}</div>
-                    </div>
-                    <span
-                      className={`nitek-honor-result ${
-                        item.badge === 'Giải Nhất' ? 'is-first' : ''
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="nitek-honor-col">
-              <div className="nitek-honor-head">
-                <h3 className="nitek-honor-title">Đội tuyển Học sinh giỏi Cấp Thành phố</h3>
-                <span className="nitek-honor-year">07 thành viên</span>
-              </div>
-
-                <div className="nitek-honor-list">
-                {HSG_CITY_TEAM.map((item) => (
-                  <div key={item.name} className="nitek-honor-row">
-                    <div>
-                      <div className="nitek-honor-name">{item.name}</div>
-                      <div className="nitek-honor-sub">{item.detail}</div>
-                    </div>
-                    <span className="nitek-honor-result">{item.team}</span>
-                  </div>
-                ))}
               </div>
             </div>
           </div>
