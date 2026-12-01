@@ -451,30 +451,44 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
 }
 
 .nitek-hero-copyplate {
-  max-width: 540px;
+  max-width: 100%;
+  min-width: 0;
   background: transparent;
   border: none;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .nitek-hero-copyplate .nitek-hero-title {
-  font-size: clamp(36px, 4.4vw, 56px);
+  font-size: clamp(22px, 3.8vw, 52px);
   font-weight: 400;
-  line-height: 1.05;
+  line-height: 1.08;
   letter-spacing: -0.025em;
+  white-space: nowrap;
+  text-wrap: nowrap;
   color: #ffffff;
   text-shadow: 0 2px 24px rgba(4, 8, 18, 0.72);
   margin: 0;
 }
 
+.nitek-hero-copyplate .nitek-hero-slogan {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(16px, 1.5vw, 21px);
+  font-weight: 400;
+  line-height: 1.35;
+  color: #f8fafc;
+  text-shadow: 0 2px 18px rgba(4, 8, 18, 0.78);
+  margin: 0;
+}
+
 .nitek-hero-copyplate .nitek-hero-place {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 400;
   letter-spacing: 0.01em;
-  color: #e2e8f0;
+  color: #cbd5e1;
   text-shadow: 0 1px 16px rgba(4, 8, 18, 0.75);
   margin: 0;
 }
@@ -1909,12 +1923,43 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   border: 1px solid var(--nitek-line-strong);
   border-radius: var(--nitek-radius-ctrl);
   background: var(--nitek-surface);
-  padding: 22px;
+  padding: 20px 22px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.nitek-cert-guard {
+  width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
+}
+
+.nitek-cert-main {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nitek-cert-seal-host {
+  width: 100%;
+  min-height: 120px;
+}
+
+.nitek-cert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nitek-cert-actions .nitek-btn-utility {
+  border-color: transparent;
+  background: var(--nitek-surface-alt);
 }
 
 .nitek-cert-qr-box {
@@ -2353,7 +2398,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   }
 
   .nitek-hero-copyplate .nitek-hero-title {
-    font-size: clamp(30px, 8.5vw, 42px);
+    font-size: clamp(20px, 6.1vw, 30px);
   }
 
   .nitek-honorees-grid[data-count="1"] {

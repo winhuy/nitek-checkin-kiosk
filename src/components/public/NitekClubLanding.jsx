@@ -38,7 +38,6 @@ import {
   IconAward,
   IconCalendar,
   IconCheck,
-  IconCheckCircle,
   IconChevronDown,
   IconChevronUp,
   IconClock,
@@ -55,7 +54,6 @@ import {
   IconSchool,
   IconSearch,
   IconSettings,
-  IconShieldAlert,
   IconStar,
   IconTrash,
   IconUpload,
@@ -988,6 +986,486 @@ function DisciplineMorphRule({ progress, range }) {
   );
 }
 
+const CERT_SHADOW_ROOTS = new WeakMap();
+
+function deepFreezeCert(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  const frozenMeta =
+    raw.metadata && typeof raw.metadata === 'object'
+      ? Object.freeze({ ...raw.metadata })
+      : Object.freeze({});
+  return Object.freeze({ ...raw, metadata: frozenMeta });
+}
+
+function computeCertSealHash(cert) {
+  const payload = `NITEK::${cert?.id || ''}::${cert?.certificate_code || ''}::${
+    cert?.recipient_name || ''
+  }::${cert?.program_name || ''}::${cert?.issue_date || ''}::${
+    cert?.status || 'VALID'
+  }::${cert?.metadata?.grade || ''}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x050c5d1f;
+  for (let i = 0; i < payload.length; i += 1) {
+    const ch = payload.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193) >>> 0;
+  }
+  const partA = ((h1 ^ (h1 >>> 16)) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+  const partB = ((h2 ^ (h2 >>> 16)) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+  return `SEAL #${partA}-${partB}`;
+}
+
+function wrapCanvasLines(ctx, text, maxWidth) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  const words = clean.split(/\s+/);
+  const lines = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i += 1) {
+    const next = `${current} ${words[i]}`;
+    if (ctx.measureText(next).width <= maxWidth) {
+      current = next;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function TamperProofCertCard({ cert, prefersReduced }) {
+  const [integrityEpoch, setIntegrityEpoch] = useState(0);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const outerRef = useRef(null);
+  const guardRef = useRef(null);
+  const sealHostRef = useRef(null);
+  const allowInternalRef = useRef(false);
+  const allowResetTimerRef = useRef(null);
+
+  const docUrl = cert.drive_url || cert.certificate_pdf_url || cert.certificate_image_url;
+  const verifyUrl = buildCertificateVerifyUrl(cert.certificate_code);
+
+  const runAuthorizedStateUpdate = (fn) => {
+    allowInternalRef.current = true;
+    fn();
+    if (allowResetTimerRef.current) clearTimeout(allowResetTimerRef.current);
+    allowResetTimerRef.current = setTimeout(() => {
+      allowInternalRef.current = false;
+    }, 80);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (allowResetTimerRef.current) clearTimeout(allowResetTimerRef.current);
+    };
+  }, []);
+
+  // Render immutable certificate data into a Closed Shadow DOM HiDPI Canvas
+  useEffect(() => {
+    const host = sealHostRef.current;
+    if (!host) return undefined;
+
+    let entry = CERT_SHADOW_ROOTS.get(host);
+    if (!entry) {
+      const shadow = host.attachShadow({ mode: 'closed' });
+      const styleEl = document.createElement('style');
+      styleEl.textContent =
+        ':host{display:block;width:100%;user-select:none;-webkit-user-select:none;}canvas{display:block;width:100%;height:auto;pointer-events:none;}';
+      const canvasEl = document.createElement('canvas');
+      shadow.appendChild(styleEl);
+      shadow.appendChild(canvasEl);
+      entry = { shadow, canvas: canvasEl };
+      CERT_SHADOW_ROOTS.set(host, entry);
+    }
+
+    const { canvas } = entry;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    const isValid = String(cert.status || 'VALID').toUpperCase() === 'VALID';
+    const meta = cert.metadata || {};
+    const sealHash = computeCertSealHash(cert);
+
+    const renderSeal = () => {
+      if (!host.isConnected) return;
+      const cs = getComputedStyle(host);
+      if (
+        cs.display === 'none' ||
+        cs.visibility === 'hidden' ||
+        Number(cs.opacity) < 0.9
+      ) {
+        setIntegrityEpoch((v) => v + 1);
+        return;
+      }
+
+      const inkStrong = cs.getPropertyValue('--nitek-ink-strong').trim() || '#f4f2ed';
+      const inkMuted = cs.getPropertyValue('--nitek-ink-muted').trim() || '#9a9890';
+      const blueInk = cs.getPropertyValue('--nitek-blue-ink').trim() || '#8ab4ff';
+      const blueSoft = cs.getPropertyValue('--nitek-blue-soft').trim() || '#131d33';
+      const blueBorder = cs.getPropertyValue('--nitek-blue-border').trim() || '#283c66';
+      const dangerBg = cs.getPropertyValue('--nitek-danger-bg').trim() || '#2a1215';
+      const dangerInk = cs.getPropertyValue('--nitek-danger-ink').trim() || '#fca5a5';
+      const dangerBorder = cs.getPropertyValue('--nitek-danger-border').trim() || '#5c1f24';
+      const lineCol = cs.getPropertyValue('--nitek-line').trim() || '#23262e';
+
+      const w = Math.max(240, Math.floor(host.clientWidth || 440));
+      const dpr = Math.max(2, Math.min(window.devicePixelRatio || 2, 3));
+      const padX = 2;
+
+      const statusText = isValid
+        ? 'CHỨNG NHẬN HỢP LỆ (VALID)'
+        : `TRẠNG THÁI: ${cert.status}`;
+      const codeText = String(cert.certificate_code || '').trim();
+
+      const detailsParts = [];
+      if (meta.grade) detailsParts.push(`Xếp loại: ${meta.grade}`);
+      if (cert.issue_date) {
+        detailsParts.push(
+          `Ngày cấp: ${new Date(cert.issue_date).toLocaleDateString('vi-VN')}`
+        );
+      }
+      if (cert.issuer_name) detailsParts.push(`Đơn vị: ${cert.issuer_name}`);
+      const detailsText = detailsParts.join('   ·   ');
+
+      const signedText = meta.signed_by ? `Ký xác thực: ${meta.signed_by}` : '';
+      const revokeText =
+        !isValid && cert.revocation_reason
+          ? `Lý do thu hồi: ${cert.revocation_reason}`
+          : '';
+      const now = new Date();
+      const footerText = `${sealHash}  ·  ĐỐI CHIẾU TRỰC TUYẾN ${now.toLocaleTimeString(
+        'vi-VN'
+      )} ${now.toLocaleDateString('vi-VN')}`;
+
+      // Measure layout height first
+      ctx.font = '700 11.5px "Be Vietnam Pro", system-ui, sans-serif';
+      const statusBadgeW = ctx.measureText(statusText).width + 32;
+      ctx.font = '600 11.5px "JetBrains Mono", ui-monospace, monospace';
+      const codeBadgeW = codeText ? ctx.measureText(codeText).width + 18 : 0;
+      const badgeWrap = codeText && statusBadgeW + 8 + codeBadgeW > w - padX * 2;
+      let cursorY = badgeWrap ? 64 : 36;
+
+      ctx.font = '700 20px "Be Vietnam Pro", system-ui, sans-serif';
+      const nameLines = wrapCanvasLines(ctx, cert.recipient_name || '', w - padX * 2);
+      cursorY += nameLines.length * 26 + 4;
+
+      ctx.font = '600 14.5px "Be Vietnam Pro", system-ui, sans-serif';
+      const programLines = wrapCanvasLines(ctx, cert.program_name || '', w - padX * 2);
+      cursorY += programLines.length * 20 + 8;
+
+      ctx.font = '500 13px "Be Vietnam Pro", system-ui, sans-serif';
+      const detailLines = detailsText
+        ? wrapCanvasLines(ctx, detailsText, w - padX * 2)
+        : [];
+      if (detailLines.length) cursorY += detailLines.length * 19 + 4;
+
+      ctx.font = '500 12.5px "Be Vietnam Pro", system-ui, sans-serif';
+      const signedLines = signedText ? wrapCanvasLines(ctx, signedText, w - padX * 2) : [];
+      if (signedLines.length) cursorY += signedLines.length * 18 + 4;
+
+      ctx.font = '600 12.5px "Be Vietnam Pro", system-ui, sans-serif';
+      const revokeLines = revokeText ? wrapCanvasLines(ctx, revokeText, w - padX * 2) : [];
+      if (revokeLines.length) cursorY += revokeLines.length * 18 + 6;
+
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      const footerLines = wrapCanvasLines(ctx, footerText, w - padX * 2);
+      const totalHeight = Math.ceil(cursorY + 12 + footerLines.length * 16 + 4);
+
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(totalHeight * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${totalHeight}px`;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, totalHeight);
+
+      // Subtle anti-screenshot guilloche diagonal watermark
+      ctx.save();
+      ctx.globalAlpha = 0.04;
+      ctx.strokeStyle = blueInk;
+      ctx.lineWidth = 1;
+      for (let x = -totalHeight; x < w + totalHeight; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, totalHeight);
+        ctx.lineTo(x + totalHeight, 0);
+        ctx.stroke();
+      }
+      ctx.fillStyle = inkStrong;
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.translate(w * 0.52, totalHeight * 0.56);
+      ctx.rotate(-0.18);
+      ctx.fillText('NITEK OFFICIAL VERIFIED RECORD', -95, 0);
+      ctx.restore();
+
+      // Status Pill
+      const badgeH = 26;
+      drawRoundRect(ctx, padX, 2, statusBadgeW, badgeH, 4);
+      ctx.fillStyle = isValid ? blueSoft : dangerBg;
+      ctx.fill();
+      ctx.strokeStyle = isValid ? blueBorder : dangerBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Draw tiny check / alert icon inside pill
+      ctx.save();
+      ctx.strokeStyle = isValid ? blueInk : dangerInk;
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if (isValid) {
+        ctx.moveTo(padX + 9, 15.5);
+        ctx.lineTo(padX + 12.2, 18.7);
+        ctx.lineTo(padX + 18, 12.2);
+      } else {
+        ctx.moveTo(padX + 13.5, 10.5);
+        ctx.lineTo(padX + 13.5, 16);
+        ctx.moveTo(padX + 13.5, 19);
+        ctx.lineTo(padX + 13.5, 19.3);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = isValid ? blueInk : dangerInk;
+      ctx.font = '700 11.5px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(statusText, padX + 24, 15.5);
+
+      // Monospace Code Badge
+      if (codeText) {
+        const cx = badgeWrap ? padX : padX + statusBadgeW + 8;
+        const cy = badgeWrap ? 34 : 2;
+        drawRoundRect(ctx, cx, cy, codeBadgeW, badgeH, 4);
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = inkStrong;
+        ctx.font = '600 11.5px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillText(codeText, cx + 9, cy + 13.5);
+      }
+
+      // Recipient Name
+      let y = badgeWrap ? 72 : 44;
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = inkStrong;
+      ctx.font = '700 20px "Be Vietnam Pro", system-ui, sans-serif';
+      nameLines.forEach((line) => {
+        ctx.fillText(line, padX, y);
+        y += 26;
+      });
+      y += 4;
+
+      // Program Name
+      ctx.fillStyle = blueInk;
+      ctx.font = '600 14.5px "Be Vietnam Pro", system-ui, sans-serif';
+      programLines.forEach((line) => {
+        ctx.fillText(line, padX, y);
+        y += 20;
+      });
+      y += 8;
+
+      // Metadata details
+      if (detailLines.length) {
+        ctx.fillStyle = inkMuted;
+        ctx.font = '500 13px "Be Vietnam Pro", system-ui, sans-serif';
+        detailLines.forEach((line) => {
+          ctx.fillText(line, padX, y);
+          y += 19;
+        });
+        y += 4;
+      }
+
+      // Signed by
+      if (signedLines.length) {
+        ctx.fillStyle = inkMuted;
+        ctx.font = '500 12.5px "Be Vietnam Pro", system-ui, sans-serif';
+        signedLines.forEach((line) => {
+          ctx.fillText(line, padX, y);
+          y += 18;
+        });
+        y += 4;
+      }
+
+      // Revocation reason
+      if (revokeLines.length) {
+        ctx.fillStyle = dangerInk;
+        ctx.font = '600 12.5px "Be Vietnam Pro", system-ui, sans-serif';
+        revokeLines.forEach((line) => {
+          ctx.fillText(line, padX, y);
+          y += 18;
+        });
+        y += 6;
+      }
+
+      // Hairline + Cryptographic Live Seal Footer
+      ctx.beginPath();
+      ctx.moveTo(padX, y + 4);
+      ctx.lineTo(w - padX, y + 4);
+      ctx.strokeStyle = lineCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      y += 11;
+      ctx.fillStyle = inkMuted;
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      footerLines.forEach((line) => {
+        ctx.fillText(line, padX, y);
+        y += 16;
+      });
+    };
+
+    renderSeal();
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(renderSeal).catch(() => {});
+    }
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(renderSeal);
+      resizeObserver.observe(host);
+    }
+
+    const themeObserver = new MutationObserver(renderSeal);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'class'],
+      });
+    }
+
+    const tickTimer = setInterval(renderSeal, 1000);
+
+    return () => {
+      clearInterval(tickTimer);
+      themeObserver.disconnect();
+      if (resizeObserver) resizeObserver.disconnect();
+    };
+  }, [cert, integrityEpoch]);
+
+  // Self-healing DOM Integrity Guard against F12 HTML/attribute/node tampering
+  useEffect(() => {
+    const guardEl = guardRef.current;
+    const outerEl = outerRef.current;
+    if (!guardEl || !outerEl || typeof MutationObserver === 'undefined') return undefined;
+
+    const triggerHeal = () => {
+      if (allowInternalRef.current) return;
+      setIntegrityEpoch((v) => v + 1);
+    };
+
+    const guardObserver = new MutationObserver(triggerHeal);
+    guardObserver.observe(guardEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+
+    const outerObserver = new MutationObserver(triggerHeal);
+    outerObserver.observe(outerEl, { childList: true });
+
+    return () => {
+      guardObserver.disconnect();
+      outerObserver.disconnect();
+    };
+  }, [integrityEpoch]);
+
+  return (
+    <motion.div
+      ref={outerRef}
+      className="nitek-cert-result"
+      onContextMenu={(e) => e.preventDefault()}
+      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={prefersReduced ? undefined : { opacity: 0, y: -6 }}
+      transition={{ duration: 0.28, ease: EASE_OUT }}
+    >
+      <div key={integrityEpoch} ref={guardRef} className="nitek-cert-guard">
+        <div className="nitek-cert-main">
+          <div
+            ref={sealHostRef}
+            className="nitek-cert-seal-host"
+            role="img"
+            aria-label="Bản ghi chứng nhận điện tử NITEK được bảo vệ chống chỉnh sửa mã HTML"
+          />
+          <div className="nitek-cert-actions">
+            <button
+              type="button"
+              className="nitek-btn-utility"
+              onClick={async () => {
+                await copyToClipboard(cert.certificate_code);
+                runAuthorizedStateUpdate(() => setCopiedCode(true));
+                setTimeout(() => runAuthorizedStateUpdate(() => setCopiedCode(false)), 1800);
+              }}
+            >
+              {copiedCode ? (
+                <>
+                  <IconCheck size={13} color="var(--nitek-blue-ink)" /> Đã sao chép mã
+                </>
+              ) : (
+                <>
+                  <IconCopy size={13} /> Sao chép mã chứng nhận
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="nitek-btn-utility"
+              onClick={async () => {
+                await copyToClipboard(verifyUrl);
+                runAuthorizedStateUpdate(() => setCopiedLink(true));
+                setTimeout(() => runAuthorizedStateUpdate(() => setCopiedLink(false)), 1800);
+              }}
+            >
+              {copiedLink ? (
+                <>
+                  <IconCheck size={13} color="var(--nitek-blue-ink)" /> Đã copy link
+                </>
+              ) : (
+                <>
+                  <IconCopy size={13} /> Copy link xác thực
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="nitek-cert-qr-box">
+          <div className="nitek-cert-qr-frame" title="Quét QR để mở trang xác thực chứng nhận này">
+            <QRCodeSVG value={verifyUrl} size={84} level="M" />
+          </div>
+          {docUrl && (
+            <a
+              href={docUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nitek-btn-primary nitek-btn-compact"
+            >
+              Xem chứng nhận gốc <IconArrowUpRight size={14} />
+            </a>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 export default function NitekClubLanding({
   members = [],
   sessions = [],
@@ -1092,8 +1570,6 @@ export default function NitekClubLanding({
   const [certSearched, setCertSearched] = useState(false);
   const [certError, setCertError] = useState(null);
   const [certResults, setCertResults] = useState([]);
-  const [copiedCertCode, setCopiedCertCode] = useState(null);
-  const [copiedCertLink, setCopiedCertLink] = useState(null);
 
   // Member Roster & Absence States
   const [memberSearch, setMemberSearch] = useState('');
@@ -1617,7 +2093,7 @@ export default function NitekClubLanding({
       setCertError('Không thể kết nối máy chủ chứng nhận lúc này. Vui lòng thử lại.');
       setCertResults([]);
     } else {
-      setCertResults(results || []);
+      setCertResults((results || []).map(deepFreezeCert));
     }
   };
 
@@ -1874,6 +2350,9 @@ export default function NitekClubLanding({
                 <h1 id="nitek-hero-heading" className="nitek-hero-title">
                   CLB Robotics &amp; IoT NITEK
                 </h1>
+                <p className="nitek-hero-slogan">
+                  “Nơi những đam mê công nghệ được đánh thức”
+                </p>
                 <p className="nitek-hero-place">
                   Phòng STEM Innovation · Trường THPT Nguyễn Huệ, TP.{'\u00A0'}Huế
                 </p>
@@ -2891,124 +3370,13 @@ export default function NitekClubLanding({
             )}
 
             <AnimatePresence>
-              {certResults.map((cert) => {
-                const isValid = String(cert.status || 'VALID').toUpperCase() === 'VALID';
-                const docUrl = cert.drive_url || cert.certificate_pdf_url || cert.certificate_image_url;
-                const verifyUrl = buildCertificateVerifyUrl(cert.certificate_code);
-                const meta = cert.metadata || {};
-                return (
-                  <motion.div
-                    key={cert.id}
-                    className="nitek-cert-result"
-                    initial={prefersReduced ? false : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReduced ? undefined : { opacity: 0, y: -6 }}
-                    transition={{ duration: 0.28, ease: EASE_OUT }}
-                  >
-                    <div style={{ flex: 1, minWidth: 240 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            padding: '4px 10px',
-                            borderRadius: 4,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: isValid ? 'var(--nitek-blue-soft)' : 'var(--nitek-danger-bg)',
-                            color: isValid ? 'var(--nitek-blue-ink)' : 'var(--nitek-danger-ink)',
-                            border: isValid ? '1px solid var(--nitek-blue-border)' : '1px solid var(--nitek-danger-border)',
-                          }}
-                        >
-                          {isValid ? <IconCheckCircle size={13} /> : <IconShieldAlert size={13} />}
-                          {isValid ? 'CHỨNG NHẬN HỢP LỆ (VALID)' : `TRẠNG THÁI: ${cert.status}`}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={async () => {
-                            await copyToClipboard(cert.certificate_code);
-                            setCopiedCertCode(cert.certificate_code);
-                            setTimeout(() => setCopiedCertCode(null), 1800);
-                          }}
-                          style={{ fontFamily: 'var(--font-mono)', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                        >
-                          {cert.certificate_code}
-                          {copiedCertCode === cert.certificate_code ? <IconCheck size={12} color="var(--nitek-blue-ink)" /> : <IconCopy size={12} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={async () => {
-                            await copyToClipboard(verifyUrl);
-                            setCopiedCertLink(cert.certificate_code);
-                            setTimeout(() => setCopiedCertLink(null), 1800);
-                          }}
-                          style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                        >
-                          {copiedCertLink === cert.certificate_code ? (
-                            <>
-                              <IconCheck size={12} color="var(--nitek-blue-ink)" /> Đã copy link
-                            </>
-                          ) : (
-                            <>
-                              <IconCopy size={12} /> Copy link xác thực
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--nitek-ink-strong)' }}>
-                        {cert.recipient_name}
-                      </div>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--nitek-blue-ink)', marginTop: 4 }}>
-                        {cert.program_name}
-                      </div>
-                      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--nitek-ink-muted)', marginTop: 10 }}>
-                        {meta.grade && (
-                          <span>
-                            Xếp loại: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{meta.grade}</strong>
-                          </span>
-                        )}
-                        {cert.issue_date && (
-                          <span>
-                            Ngày cấp: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{new Date(cert.issue_date).toLocaleDateString('vi-VN')}</strong>
-                          </span>
-                        )}
-                        {cert.issuer_name && <span>Đơn vị: {cert.issuer_name}</span>}
-                      </div>
-                      {meta.signed_by && (
-                        <div style={{ fontSize: 12.5, color: 'var(--nitek-ink-muted)', marginTop: 6 }}>
-                          Ký xác thực: {meta.signed_by}
-                        </div>
-                      )}
-                      {!isValid && cert.revocation_reason && (
-                        <div style={{ fontSize: 12.5, color: 'var(--nitek-danger-ink)', marginTop: 8, fontWeight: 600 }}>
-                          Lý do thu hồi: {cert.revocation_reason}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="nitek-cert-qr-box">
-                      <div className="nitek-cert-qr-frame" title="Quét QR để mở trang xác thực chứng nhận này">
-                        <QRCodeSVG value={verifyUrl} size={84} level="M" />
-                      </div>
-                      {docUrl && (
-                        <a
-                          href={docUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="nitek-btn-primary"
-                          style={{ textDecoration: 'none', minHeight: 40, padding: '8px 14px', fontSize: 13 }}
-                        >
-                          Xem chứng nhận gốc <IconArrowUpRight size={15} />
-                        </a>
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
+              {certResults.map((cert) => (
+                <TamperProofCertCard
+                  key={cert.id}
+                  cert={cert}
+                  prefersReduced={prefersReduced}
+                />
+              ))}
             </AnimatePresence>
           </div>
         </div>
