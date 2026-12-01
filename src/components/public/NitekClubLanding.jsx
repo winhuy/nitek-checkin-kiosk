@@ -324,32 +324,31 @@ const DEPARTMENTS = [
     code: 'DEPT-01',
     name: 'Ban Chuyên môn',
     lead: 'Hoàng',
-    membersText: 'Tuấn Anh, Hoàng Minh, Nhật Minh',
-    subteams: null,
-    mission:
-      'Nghiên cứu kỹ thuật, lập trình Robotics, phát triển hệ thống IoT và chế tạo sản\u00A0phẩm.',
+    summary: 'Nghiên cứu kỹ thuật, lập trình Robotics & phát triển hệ thống IoT',
+    groups: [
+      { label: 'Thành viên chuyên môn', lead: null, members: 'Tuấn Anh · Hoàng Minh · Nhật Minh' },
+    ],
   },
   {
     code: 'DEPT-02',
     name: 'Ban Hậu cần',
     lead: 'Kiệt',
-    membersText: 'Thiên, Nhân, Duyên, Chi',
-    subteams: null,
-    mission:
-      'Điều phối tổ chức, chuẩn bị thiết bị/vật tư và hỗ trợ vận hành các buổi workshop, sự\u00A0kiện.',
+    summary: 'Điều phối tổ chức, chuẩn bị thiết bị vật tư & vận hành sự kiện',
+    groups: [
+      { label: 'Thành viên hậu cần', lead: null, members: 'Thiên · Nhân · Duyên · Chi' },
+    ],
   },
   {
     code: 'DEPT-03',
     name: 'Ban Truyền thông',
     lead: 'Quốc Huy',
-    membersText: 'Bảo, Nam Huy (Thành viên chung)',
-    subteams: [
-      { name: 'Tiểu ban Nội dung', lead: 'Quỳnh', members: 'Châu' },
-      { name: 'Tiểu ban Hình ảnh', lead: 'An', members: 'Khôi' },
-      { name: 'Tiểu ban Thiết kế', lead: 'Thắng', members: 'Khôi' },
+    summary: 'Xây dựng hình ảnh, sáng tạo nội dung, quay chụp & thiết kế ấn phẩm',
+    groups: [
+      { label: 'Tiểu ban Nội dung', lead: 'Quỳnh', members: 'Châu' },
+      { label: 'Tiểu ban Hình ảnh', lead: 'An', members: 'Khôi' },
+      { label: 'Tiểu ban Thiết kế', lead: 'Thắng', members: 'Khôi' },
+      { label: 'Phối hợp chung', lead: null, members: 'Bảo · Nam Huy' },
     ],
-    mission:
-      'Xây dựng hình ảnh CLB, sáng tạo nội dung, quay chụp tư liệu và thiết kế ấn phẩm truyền\u00A0thông.',
   },
 ];
 
@@ -1014,6 +1013,7 @@ export default function NitekClubLanding({
   const [heroSlideIndex, setHeroSlideIndex] = useState(0);
   const [lightboxState, setLightboxState] = useState(null);
   const [certStats, setCertStats] = useState({ totalCount: 0, validCount: 0 });
+  const [openDeptCode, setOpenDeptCode] = useState(null);
 
   const navLinksRef = useRef(null);
   const indexSentinelRef = useRef(null);
@@ -2740,43 +2740,94 @@ export default function NitekClubLanding({
 
           {/* Tier C: 3 Ban chuyên trách */}
           <div>
-            <div className="nitek-tier-head">
+            <div className="nitek-tier-head nitek-tier-head--flush">
               <h3 className="nitek-tier-title">Ba ban chuyên trách</h3>
               <span className="nitek-tier-sub">Nghiên cứu kỹ thuật, hậu cần thiết bị và truyền thông</span>
             </div>
 
-            <div className="nitek-org-grid">
-              {DEPARTMENTS.map((dept) => (
-                <article key={dept.code} className="nitek-org-dept">
-                  <div className="nitek-org-head">
-                    <h4 className="nitek-org-name">{dept.name}</h4>
-                    <span className="nitek-org-lead">Trưởng ban: {dept.lead}</span>
-                  </div>
+            <div className="nitek-dept-ledger">
+              {DEPARTMENTS.map((dept) => {
+                const isOpen = openDeptCode === dept.code;
+                const panelId = `nitek-dept-panel-${dept.code}`;
+                return (
+                  <div
+                    key={dept.code}
+                    className={`nitek-dept-row ${isOpen ? 'is-open' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="nitek-dept-trigger"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() =>
+                        setOpenDeptCode((prev) => (prev === dept.code ? null : dept.code))
+                      }
+                    >
+                      <span className="nitek-dept-name">{dept.name}</span>
+                      <span className="nitek-dept-scope">{dept.summary}</span>
+                      <span className="nitek-dept-meta">
+                        <span className="nitek-dept-lead">Trưởng ban: {dept.lead}</span>
+                        <span className="nitek-dept-toggle">
+                          {isOpen ? (
+                            <>
+                              Thu gọn <IconChevronUp size={14} />
+                            </>
+                          ) : (
+                            <>
+                              Nhân sự <IconChevronDown size={14} />
+                            </>
+                          )}
+                        </span>
+                      </span>
+                    </button>
 
-                  <div style={{ fontSize: 14, color: 'var(--nitek-ink-body)', lineHeight: 1.6 }}>
-                    <span style={{ color: 'var(--nitek-ink-muted)', fontWeight: 500 }}>Thành viên: </span>
-                    <strong>{dept.membersText}</strong>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          id={panelId}
+                          className="nitek-dept-detail"
+                          initial={prefersReduced ? false : { height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={prefersReduced ? undefined : { height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: EASE_OUT }}
+                        >
+                          <div
+                            className={`nitek-dept-detail-inner ${
+                              dept.groups.length > 1 ? 'is-multi' : 'is-single'
+                            }`}
+                          >
+                            {dept.groups.length > 1 ? (
+                              dept.groups.map((g) => (
+                                <div key={g.label} className="nitek-dept-subcol">
+                                  <span className="nitek-dept-group-title">{g.label}</span>
+                                  <span className="nitek-dept-group-sub">
+                                    {g.lead ? (
+                                      <>
+                                        Trưởng: <strong>{g.lead}</strong> · {g.members}
+                                      </>
+                                    ) : (
+                                      g.members
+                                    )}
+                                  </span>
+                                </div>
+                              ))
+                            ) : (
+                              <>
+                                <span className="nitek-dept-group-label">
+                                  {dept.groups[0].label}
+                                </span>
+                                <span className="nitek-dept-group-members">
+                                  {dept.groups[0].members}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
-
-                  {dept.subteams && (
-                    <div className="nitek-subteam-list">
-                      {dept.subteams.map((st) => (
-                        <div key={st.name} className="nitek-subteam-row">
-                          <span style={{ fontWeight: 600, color: 'var(--nitek-ink-strong)' }}>{st.name}</span>
-                          <span style={{ color: 'var(--nitek-ink-muted)', textAlign: 'right' }}>
-                            <strong style={{ color: 'var(--nitek-ink-strong)' }}>{st.lead}</strong> <em>(Trưởng tiểu ban)</em>, {st.members}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="nitek-org-mission">
-                    <strong style={{ color: 'var(--nitek-ink-strong)' }}>Nhiệm vụ: </strong>
-                    {dept.mission}
-                  </div>
-                </article>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
