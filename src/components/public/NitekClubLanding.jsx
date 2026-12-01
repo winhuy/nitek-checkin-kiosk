@@ -1875,17 +1875,14 @@ export default function NitekClubLanding({
                   CLB Robotics &amp; IoT NITEK
                 </h1>
                 <p className="nitek-hero-place">
-                  Phòng STEM Innovation — Trường THPT Nguyễn Huệ, TP. Huế
-                </p>
-                <p className="nitek-hero-desc">
-                  Không gian học thuật và chế tạo thực nghiệm dành cho học sinh yêu thích Robotics, mạch tự động hóa ESP32 và thiết kế số — <em>nơi những đam mê công nghệ được đánh thức</em>.
+                  Phòng STEM Innovation · Trường THPT Nguyễn Huệ, TP.{'\u00A0'}Huế
                 </p>
 
                 <div className="nitek-cta-row">
                   <button
                     id="btn-hero-join-nitek"
                     type="button"
-                    className="nitek-btn-primary"
+                    className="nitek-btn-hero-luxury"
                     onClick={() => setShowJoinModal(true)}
                   >
                     Đăng ký tham gia <IconArrowUpRight size={15} />
@@ -1896,15 +1893,7 @@ export default function NitekClubLanding({
                     className="nitek-btn-hero-secondary"
                     onClick={() => scrollToSection('nitek-projects')}
                   >
-                    Xem dự án thực nghiệm
-                  </button>
-                  <button
-                    id="btn-hero-verify-cert"
-                    type="button"
-                    className="nitek-btn-hero-link"
-                    onClick={() => scrollToSection('nitek-certificates', true)}
-                  >
-                    Tra cứu chứng nhận
+                    Khám phá dự án
                   </button>
                 </div>
               </motion.div>
@@ -2740,7 +2729,7 @@ export default function NitekClubLanding({
 
           {/* Tier C: 3 Ban chuyên trách */}
           <div>
-            <div className="nitek-tier-head nitek-tier-head--flush">
+            <div className="nitek-tier-head nitek-tier-head--flush nitek-tier-head--prominent">
               <h3 className="nitek-tier-title">Ba ban chuyên trách</h3>
               <span className="nitek-tier-sub">Nghiên cứu kỹ thuật, hậu cần thiết bị và truyền thông</span>
             </div>
