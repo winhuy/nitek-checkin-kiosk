@@ -648,13 +648,12 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   max-width: 1400px;
   width: 100%;
   margin-inline: auto;
-  padding: 14px 24px;
+  padding: 16px 24px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px 32px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--nitek-line);
 }
 
 .nitek-hero-session-inline {
@@ -665,32 +664,98 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   flex-wrap: wrap;
   width: 100%;
   margin-left: 0;
+  padding: 12px 20px;
+  background: var(--nitek-surface);
+  border: 1px solid var(--nitek-blue-border);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="light"] .nitek-hero-session-inline {
+  background: #f8faff;
+  border-color: #c5d4f2;
+  box-shadow: 0 10px 26px -14px rgba(22, 50, 138, 0.16), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+}
+
+.nitek-hero-session-inline:hover {
+  border-color: var(--nitek-blue);
+}
+
+.nitek-hero-session-inline .nitek-btn-link {
+  min-height: 36px;
+  padding: 4px 2px;
 }
 
 .nitek-hero-ledger-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .nitek-hero-session-copy {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
+.nitek-hero-session-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--nitek-blue-soft);
+  border: 1px solid var(--nitek-blue-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nitek-hero-session-text {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.nitek-hero-session-text .nitek-cms-editable-field {
+  width: auto;
+  min-width: 180px;
+}
+
 .nitek-hero-session-title {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--nitek-ink-strong);
 }
 
 .nitek-hero-session-status {
-  font-size: 12.5px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--nitek-blue-soft);
+  border: 1px solid var(--nitek-blue-border);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--nitek-blue-ink);
+}
+
+.nitek-hero-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nitek-blue-ink);
+  flex-shrink: 0;
+}
+
+.nitek-hero-session-status.is-live .nitek-hero-status-dot {
+  background: #10b981;
 }
 
 /* ─── Hero Admin 3-Slide Editor ─── */
@@ -2252,7 +2317,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   }
 
   .nitek-hero-ledger {
-    padding-inline: 16px;
+    padding: 14px 16px 8px;
   }
 
   .nitek-honorees-grid[data-count="1"] {
@@ -2400,9 +2465,21 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
     padding: 20px 0;
   }
 
-  .nitek-hero-inner,
-  .nitek-hero-ledger {
+  .nitek-hero-inner {
     padding-inline: 12px;
+  }
+
+  .nitek-hero-ledger {
+    padding: 12px 12px 6px;
+  }
+
+  .nitek-hero-session-inline {
+    padding: 10px 14px;
+    gap: 10px 14px;
+  }
+
+  .nitek-hero-session-title {
+    font-size: 14px;
   }
 
   .nitek-hero-admin-wrap {

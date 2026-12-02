@@ -2529,38 +2529,53 @@ export default function NitekClubLanding({
         <div className="nitek-hero-ledger">
           <div className="nitek-hero-session-inline">
             <div className="nitek-hero-session-copy">
-              {nextSession ? (
-                <span className="nitek-hero-session-title">{nextSession.title}</span>
-              ) : (
-                <EditableText
-                  editMode={isEditMode}
-                  as="span"
-                  className="nitek-hero-session-title"
-                  value={heroData.fallbackSessionTitle}
-                  onChange={(val) =>
-                    setDraftContent((prev) => ({
-                      ...prev,
-                      hero: { ...prev.hero, fallbackSessionTitle: val },
-                    }))
-                  }
-                />
-              )}
-              {sessionStatus?.label ? (
-                <span className="nitek-hero-session-status">{sessionStatus.label}</span>
-              ) : (
-                <EditableText
-                  editMode={isEditMode}
-                  as="span"
-                  className="nitek-hero-session-status"
-                  value={heroData.fallbackSessionStatus}
-                  onChange={(val) =>
-                    setDraftContent((prev) => ({
-                      ...prev,
-                      hero: { ...prev.hero, fallbackSessionStatus: val },
-                    }))
-                  }
-                />
-              )}
+              <span className="nitek-hero-session-icon" aria-hidden="true">
+                <IconCalendar size={15} color="var(--nitek-blue-ink)" />
+              </span>
+              <div className="nitek-hero-session-text">
+                {nextSession ? (
+                  <span className="nitek-hero-session-title">{nextSession.title}</span>
+                ) : (
+                  <EditableText
+                    editMode={isEditMode}
+                    as="span"
+                    className="nitek-hero-session-title"
+                    value={heroData.fallbackSessionTitle}
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        hero: { ...prev.hero, fallbackSessionTitle: val },
+                      }))
+                    }
+                  />
+                )}
+                {sessionStatus?.label ? (
+                  <span
+                    className={`nitek-hero-session-status ${sessionStatus.isOpen ? 'is-live' : ''}`.trim()}
+                  >
+                    <span className="nitek-hero-status-dot" aria-hidden="true" />
+                    {sessionStatus.label}
+                  </span>
+                ) : isEditMode ? (
+                  <EditableText
+                    editMode
+                    as="span"
+                    className="nitek-hero-session-status"
+                    value={heroData.fallbackSessionStatus}
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        hero: { ...prev.hero, fallbackSessionStatus: val },
+                      }))
+                    }
+                  />
+                ) : (
+                  <span className="nitek-hero-session-status">
+                    <span className="nitek-hero-status-dot" aria-hidden="true" />
+                    {heroData.fallbackSessionStatus}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="nitek-hero-ledger-actions">
               {isEditMode ? (
