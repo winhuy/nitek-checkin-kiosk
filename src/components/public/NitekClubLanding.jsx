@@ -5739,43 +5739,35 @@ export default function NitekClubLanding({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={prefersReduced ? undefined : { opacity: 0, scale: 0.97 }}
                   transition={{ duration: 0.22, ease: EASE_OUT }}
-                  onClick={(e) => e.stopPropagation()}
                   onTouchStart={handleLightboxTouchStart}
                   onTouchEnd={handleLightboxTouchEnd}
                   className="nitek-lightbox-dialog"
                 >
-                  <div style={{ position: 'relative', background: '#090a0d' }}>
+                  <div
+                    className="nitek-lightbox-media-card"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <img
+                      key={lightboxState.items[lightboxState.index].src}
                       src={lightboxState.items[lightboxState.index].src}
                       alt={lightboxState.items[lightboxState.index].alt}
-                      style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain', display: 'block' }}
+                      className="nitek-lightbox-img"
                     />
                     <button
                       type="button"
                       aria-label="Đóng ảnh"
                       onClick={() => setLightboxState(null)}
-                      style={{
-                        position: 'absolute',
-                        top: 12,
-                        right: 12,
-                        width: 44,
-                        height: 44,
-                        borderRadius: '50%',
-                        border: '1px solid rgba(255,255,255,0.2)',
-                        background: 'rgba(9, 10, 13, 0.86)',
-                        color: '#ffffff',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                      }}
+                      className="nitek-lightbox-close-btn"
                     >
                       <IconX size={18} />
                     </button>
                   </div>
 
-                  <div className="nitek-lightbox-meta">
-                    <div>
+                  <div
+                    className="nitek-lightbox-meta"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="nitek-lightbox-copy">
                       <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text-primary)' }}>
                         {lightboxState.items[lightboxState.index].title}
                       </div>
