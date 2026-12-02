@@ -32,6 +32,25 @@ import {
   searchCertificates,
 } from '../../lib/certificateClient';
 import { copyToClipboard } from '../../lib/clipboard';
+import {
+  DEFAULT_PUBLIC_CONTENT,
+  PUBLIC_CMS_MEDIA_PREFIX,
+  PUBLIC_CMS_SETTING_KEY,
+  makeMediaSlotKey,
+  mergePublicContent,
+  resolveCmsMedia,
+} from '../../lib/publicLandingDefaults';
+import {
+  cachePublicCmsContent,
+  cachePublicCmsMedia,
+  compressCmsImageFile,
+  deletePublicMediaSlot,
+  loadCachedPublicCms,
+  resetAllPublicLandingCms,
+  saveLegacySettingKey,
+  savePublicLandingContent,
+  savePublicMediaSlot,
+} from '../../lib/publicContentApi';
 import { supabase } from '../../lib/supabaseClient';
 import {
   IconArrowUpRight,
@@ -43,6 +62,7 @@ import {
   IconClock,
   IconCopy,
   IconDot,
+  IconEdit,
   IconFacebook,
   IconFileText,
   IconMapPin,
@@ -61,10 +81,16 @@ import {
   IconUsers,
   IconX,
 } from '../common/CustomIcons';
+import {
+  EditableImageSlot,
+  EditableItemToolbar,
+  EditableSplitHeading,
+  EditableText,
+  GlobalCmsSettingsModal,
+  PublicCmsFloatingBar,
+} from './InlineCmsControls';
 import '../../styles/nitek-landing.css';
 
-const FANPAGE_URL = 'https://www.facebook.com/profile.php?id=61587560369032';
-const CLUB_EMAIL = 'nitekclub@gmail.com';
 const FACEPASS_SETTING_KEY = 'facepass_project_images';
 const FACEPASS_STORAGE_KEY = 'nitek_facepass_project_images_v1';
 const MAX_FACEPASS_IMAGES = 8;
@@ -77,16 +103,23 @@ const MAX_HONOREE_POSTERS = 4;
 const EASE_OUT = [0.16, 1, 0.3, 1];
 const EASE_SETTLE = [0.22, 1, 0.36, 1];
 
-const SECTION_NAV_ITEMS = [
-  { id: 'nitek-pillars', label: 'Lĩnh vực' },
-  { id: 'nitek-projects', label: 'Dự án' },
-  { id: 'nitek-achievements', label: 'Thành tích' },
-  { id: 'nitek-honorees', label: 'Vinh danh' },
-  { id: 'nitek-gallery', label: 'Tư liệu ảnh' },
-  { id: 'nitek-team', label: 'Tổ chức' },
-  { id: 'nitek-certificates', label: 'Chứng nhận', isCert: true },
-  { id: 'nitek-members', label: 'Thành viên', isMembers: true },
-];
+const DEFAULT_MEDIA_ASSETS = {
+  'cms_media_project_workshop-stem': stemLabLectureImg,
+  'cms_media_project_stem-playground': vexFieldMatchImg,
+  cms_media_achievement_0: roboticsFinalsImg,
+  'cms_media_gallery_workshop-cert': workshopCertificatesImg,
+  'cms_media_gallery_mo-khoa-tiem-nang': teamDoiMoiImg,
+  'cms_media_gallery_vex-closeup': vexRobotCloseupImg,
+  'cms_media_gallery_mentor-coding': mentorCodingImg,
+  'cms_media_gallery_kit-assembly': kitAssemblyImg,
+  'cms_media_gallery_stem-team': nguyenHueStemTeamImg,
+  cms_media_advisory_poster: banCoVanImg,
+  'cms_media_exec_ho-le-hoang-minh': hoLeHoangMinhImg,
+  'cms_media_exec_huynh-quoc-huy': huynhQuocHuyImg,
+  'cms_media_exec_phan-cong-hoang': phanCongHoangImg,
+  'cms_media_exec_phung-hoang-nhu-quynh': phungHoangNhuQuynhImg,
+  cms_media_footer_logo: logoImg,
+};
 
 const DEFAULT_HERO_SLIDES = [
   {
@@ -114,260 +147,6 @@ const DEFAULT_FACEPASS_IMAGES = [
     id: 'default-facepass-checkin',
     src: facepassCheckinRealImg,
     label: 'Học sinh điểm danh thực tế qua thiết bị Facepass (reTerminal DM)',
-  },
-];
-
-const GALLERY_ITEMS = [
-  {
-    id: 'workshop-cert',
-    context: 'Workshop STEM · THPT Nguyễn Huệ',
-    title: 'Trao chứng nhận hoàn thành Workshop giáo dục STEM tại THPT Nguyễn Huệ',
-    caption:
-      'Khoảnh khắc học sinh THPT Nguyễn Huệ nhận chứng nhận trải nghiệm sau buổi thực hành Robotics & IoT cùng đội ngũ NITEK.',
-    src: workshopCertificatesImg,
-    alt: 'Học sinh THPT Nguyễn Huệ nhận chứng nhận hoàn thành Workshop STEM cùng CLB NITEK',
-  },
-  {
-    id: 'mo-khoa-tiem-nang',
-    context: 'Mở Khóa Tiềm Năng · Phòng STEM',
-    title: 'Chuỗi hoạt động trải nghiệm STEM "Mở Khóa Tiềm Năng"',
-    caption:
-      'Học sinh THPT Nguyễn Huệ làm việc nhóm và thực hành trên laptop trong chuỗi hoạt động Mở Khóa Tiềm Năng tại Phòng STEM.',
-    src: teamDoiMoiImg,
-    alt: 'Học sinh tham gia chuỗi hoạt động Mở Khóa Tiềm Năng tại Phòng STEM THPT Nguyễn Huệ',
-  },
-  {
-    id: 'vex-closeup',
-    context: 'Robotics · Sân thực nghiệm VEX IQ',
-    title: 'Cận cảnh Robot VEX IQ vận hành trên sân thực nghiệm',
-    caption:
-      'Thử nghiệm kết cấu tay gắp, bánh đa hướng và thuật toán điều khiển tự hành trên sân đấu chuẩn VEX IQ.',
-    src: vexRobotCloseupImg,
-    alt: 'Cận cảnh robot VEX IQ với bánh đa hướng và tay gắp trên sân đấu',
-  },
-  {
-    id: 'mentor-coding',
-    context: 'Mentoring · Thành viên Gen I',
-    title: 'Mentor NITEK hướng dẫn lập trình và thiết kế trực tiếp',
-    caption:
-      'Thành viên NITEK GEN I đồng hành 1-1 cùng học sinh xây dựng chương trình điều khiển robot.',
-    src: mentorCodingImg,
-    alt: 'Mentor NITEK GEN I hướng dẫn học sinh lập trình trên laptop',
-  },
-  {
-    id: 'kit-assembly',
-    context: 'Chế tạo · Cơ khí truyền động',
-    title: 'Thực hành lắp ráp cơ khí theo mô hình hướng dẫn 3D',
-    caption:
-      'Học sinh tự tay phân loại linh kiện, lắp đặt truyền động và hoàn thiện khung robot VEX IQ.',
-    src: kitAssemblyImg,
-    alt: 'Học sinh thực hành lắp ráp robot từ bộ kit VEX IQ cùng mentor NITEK',
-  },
-  {
-    id: 'stem-team',
-    context: 'Không gian Lab · THPT Nguyễn Huệ',
-    title: 'Không gian Phòng STEM Innovation — THPT Nguyễn Huệ',
-    caption:
-      'Tập thể CLB Robotics & IoT NITEK cùng học sinh nhà trường trong các hoạt động gắn kết cộng đồng STEM.',
-    src: nguyenHueStemTeamImg,
-    alt: 'Tập thể học sinh THPT Nguyễn Huệ tại Phòng STEM Innovation Petrovietnam',
-  },
-];
-
-const TECHNICAL_PILLARS = [
-  {
-    title: 'Robotics',
-    description:
-      'Thiết kế cơ khí truyền động và lập trình điều khiển robot thi đấu tự\u00A0hành.',
-    tags: ['VEX IQ Basebot 2.0', 'Cảm biến quang học', 'Thuật toán tự hành'],
-  },
-  {
-    title: 'IoT & Điện tử ứng dụng',
-    description:
-      'Phát triển mạch nhúng, kết nối cảm biến và tự động hóa không gian thông\u00A0minh.',
-    tags: ['ESP32 & Arduino', 'Mạch cảm biến', 'Tự động hóa'],
-  },
-  {
-    title: 'Chế tạo số',
-    description:
-      'Mô hình hóa CAD, in 3D đa vật liệu và gia công chính xác hoàn thiện sản\u00A0phẩm.',
-    tags: ['Thiết kế 3D CAD', 'In 3D đa màu', 'Laser & CNC'],
-  },
-];
-
-const FEATURED_PROJECTS = [
-  {
-    context: 'Workshop STEM · Phòng STEM THPT Nguyễn Huệ',
-    title: 'Workshop STEM "Mở Khóa Tiềm Năng 2026"',
-    description:
-      'Chuỗi hoạt động trải nghiệm phòng STEM tại THPT Nguyễn Huệ, hướng dẫn học sinh lập trình robot VEX IQ tự hành và trực tiếp khắc laser trên\u00A0gỗ.',
-    image: stemLabLectureImg,
-    imageAlt: 'Buổi hướng dẫn lập trình VEXcode IQ trong Workshop STEM tại THPT Nguyễn Huệ',
-    specs: [
-      { key: 'Nền tảng', value: 'VEX IQ + Laser Cutter' },
-      { key: 'Địa điểm', value: 'Phòng STEM · THPT Nguyễn Huệ' },
-      { key: 'Trọng tâm', value: 'Thực hành chế tạo & điều khiển' },
-    ],
-  },
-  {
-    context: 'Thị giác máy tính & Sinh trắc học · Phòng STEM & Lớp học',
-    title: 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
-    description:
-      'Giải pháp điểm danh tự động thời gian thực do CLB NITEK phát triển, kết hợp phát hiện khuôn mặt YuNet, đối sánh đặc trưng SFace 128 chiều và kiểm tra chống giả mạo đa tầng (ảnh in, màn hình điện thoại) trên thiết bị biên reTerminal DM và nền tảng\u00A0web.',
-    image: null,
-    isFacepassShowcase: true,
-    specs: [
-      { key: 'Nhận diện', value: 'YuNet + SFace 128-D (< 200 ms)' },
-      { key: 'Chống giả mạo', value: 'Phổ 2D FFT Moiré & Hồng ngoại NIR' },
-      { key: 'Triển khai', value: 'reTerminal DM · Web & Kiosk Điểm danh' },
-    ],
-  },
-  {
-    context: 'Sân chơi công nghệ · THPT Nguyễn Huệ',
-    title: 'Sân chơi công nghệ & Workshop giáo dục STEM',
-    description:
-      'Tổ chức những buổi workshop về giáo dục STEM ở trường THPT Nguyễn Huệ, mang đến không gian trải nghiệm thực tế để học sinh trực tiếp lắp ráp robot, lập trình và khám phá khoa học kỹ\u00A0thuật.',
-    image: vexFieldMatchImg,
-    imageAlt: 'Hoạt động sân chơi công nghệ và workshop giáo dục STEM tại trường THPT Nguyễn Huệ',
-    specs: [
-      { key: 'Hoạt động', value: 'Workshop giáo dục STEM' },
-      { key: 'Địa điểm', value: 'Trường THPT Nguyễn Huệ' },
-    ],
-  },
-];
-
-const ADVISORY_BOARD = {
-  poster: banCoVanImg,
-  posterAlt: 'Ban Cố vấn CLB Robotics & IoT NITEK — Thầy Trần Thiện Lân và Cô Hoàng Thanh Đạm',
-  title: 'Ban Cố vấn chuyên môn',
-  description:
-    'Với năng lực chuyên môn vững vàng và sự nhiệt huyết, các thầy cô là điểm tựa định hướng giúp NITEK phát triển đúng hướng và bền\u00A0vững.',
-  members: [
-    {
-      name: 'Thầy Trần Thiện Lân',
-      role: 'Cố vấn CLB',
-      detail: 'Định hướng chuyên môn & phát triển CLB NITEK',
-    },
-    {
-      name: 'Cô Hoàng Thanh Đạm',
-      role: 'Cố vấn CLB',
-      detail: 'Đồng hành, cố vấn hoạt động & phong trào STEM',
-    },
-  ],
-};
-
-const ADVISORY_LIGHTBOX_ITEMS = [
-  {
-    src: ADVISORY_BOARD.poster,
-    alt: ADVISORY_BOARD.posterAlt,
-    context: 'Ban Cố vấn · CLB Robotics & IoT NITEK',
-    title: ADVISORY_BOARD.title,
-    caption: 'Thầy Trần Thiện Lân & Cô Hoàng Thanh Đạm — Ban Cố vấn CLB Robotics & IoT NITEK.',
-  },
-];
-
-const EXECUTIVE_BOARD = [
-  {
-    id: 'ho-le-hoang-minh',
-    name: 'Hồ Lê Hoàng Minh',
-    role: 'Chủ nhiệm',
-    isPresident: true,
-    term: 'Nhiệm kỳ 2025–2026',
-    detail: 'Điều phối chung CLB · Lớp 12/5',
-    src: hoLeHoangMinhImg,
-    alt: 'Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Hồ Lê Hoàng Minh',
-  },
-  {
-    id: 'huynh-quoc-huy',
-    name: 'Huỳnh Quốc Huy',
-    role: 'Phó Chủ nhiệm',
-    isPresident: false,
-    term: 'Nhiệm kỳ 2025–2026',
-    detail: 'Trưởng ban Truyền thông',
-    src: huynhQuocHuyImg,
-    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Huỳnh Quốc Huy',
-  },
-  {
-    id: 'phan-cong-hoang',
-    name: 'Phan Công Hoàng',
-    role: 'Phó Chủ nhiệm',
-    isPresident: false,
-    term: 'Nhiệm kỳ 2025–2026',
-    detail: 'Trưởng ban Chuyên môn',
-    src: phanCongHoangImg,
-    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Phan Công Hoàng',
-  },
-  {
-    id: 'phung-hoang-nhu-quynh',
-    name: 'Phùng Hoàng Như Quỳnh',
-    role: 'Phó Chủ nhiệm',
-    isPresident: false,
-    term: 'Nhiệm kỳ 2025–2026',
-    detail: 'Trưởng tiểu ban Nội dung',
-    src: phungHoangNhuQuynhImg,
-    alt: 'Phó Chủ nhiệm CLB NITEK nhiệm kỳ 2025-2026 — Phùng Hoàng Như Quỳnh',
-  },
-];
-
-const EXECUTIVE_LIGHTBOX_ITEMS = EXECUTIVE_BOARD.map((leader) => ({
-  src: leader.src,
-  alt: leader.alt,
-  context: `${leader.role} · ${leader.term}`,
-  title: leader.name,
-  caption: `${leader.role} CLB Robotics & IoT NITEK (${leader.term}) — ${leader.detail}.`,
-}));
-
-const DEPARTMENTS = [
-  {
-    code: 'DEPT-01',
-    name: 'Ban Chuyên môn',
-    lead: 'Hoàng',
-    summary: 'Nghiên cứu kỹ thuật, lập trình Robotics & phát triển hệ thống IoT',
-    groups: [
-      { label: 'Thành viên chuyên môn', lead: null, members: 'Tuấn Anh · Hoàng Minh · Nhật Minh' },
-    ],
-  },
-  {
-    code: 'DEPT-02',
-    name: 'Ban Hậu cần',
-    lead: 'Kiệt',
-    summary: 'Điều phối tổ chức, chuẩn bị thiết bị vật tư & vận hành sự kiện',
-    groups: [
-      { label: 'Thành viên hậu cần', lead: null, members: 'Thiên · Nhân · Duyên · Chi' },
-    ],
-  },
-  {
-    code: 'DEPT-03',
-    name: 'Ban Truyền thông',
-    lead: 'Quốc Huy',
-    summary: 'Xây dựng hình ảnh, sáng tạo nội dung, quay chụp & thiết kế ấn phẩm',
-    groups: [
-      { label: 'Tiểu ban Nội dung', lead: 'Quỳnh', members: 'Châu' },
-      { label: 'Tiểu ban Hình ảnh', lead: 'An', members: 'Khôi' },
-      { label: 'Tiểu ban Thiết kế', lead: 'Thắng', members: 'Khôi' },
-      { label: 'Phối hợp chung', lead: null, members: 'Bảo · Nam Huy' },
-    ],
-  },
-];
-
-const FACEPASS_PIPELINE_STAGES = [
-  {
-    title: 'YuNet Face Detector',
-    role: 'Phát hiện khuôn mặt',
-    sub: 'Định vị tọa độ khuôn mặt và 5 điểm mốc quang học theo thời gian thực.',
-    isCore: false,
-  },
-  {
-    title: 'SFace 128-D Engine',
-    role: 'Đối sánh đặc trưng',
-    sub: 'Trích xuất vector sinh trắc học 128 chiều và khớp danh tính dưới 200 ms.',
-    isCore: true,
-  },
-  {
-    title: 'Multi-Tier Anti-Spoof',
-    role: 'Chống giả mạo & Điểm danh',
-    sub: 'Phân tích phổ tần số 2D FFT Moiré và hồng ngoại chặn ảnh in, màn hình điện thoại.',
-    isCore: false,
   },
 ];
 
@@ -437,55 +216,6 @@ function parseHeroSlides(raw) {
   }
 }
 
-async function compressFacepassImageFile(
-  file,
-  maxDim = 1280,
-  quality = 0.82,
-  defaultLabel = 'Ảnh thực tế Facepass'
-) {
-  if (!file || !file.type?.startsWith('image/')) {
-    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP).');
-  }
-
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Không thể đọc dữ liệu ảnh đã chọn.'));
-      el.src = objectUrl;
-    });
-
-    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-    const width = Math.max(1, Math.round((img.width || 800) * scale));
-    const height = Math.max(1, Math.round((img.height || 600) * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0, width, height);
-
-    let dataUrl = canvas.toDataURL('image/webp', quality);
-    if (!dataUrl.startsWith('data:image/webp')) {
-      dataUrl = canvas.toDataURL('image/jpeg', quality);
-    }
-
-    const cleanName = String(file.name || '')
-      .replace(/\.[^.]+$/, '')
-      .replace(/[_-]+/g, ' ')
-      .trim();
-
-    return {
-      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      src: dataUrl,
-      label: cleanName || defaultLabel,
-    };
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
 function ScrollScrubWord({ word, progress, range }) {
   const lit = useTransform(progress, range, ['0%', '100%']);
   return (
@@ -539,9 +269,11 @@ function ScrollParallaxMedia({
   imgClassName = '',
   parallaxPct = 4,
   eager = false,
+  disableMotion = false,
   children,
 }) {
   const prefersReduced = useReducedMotion();
+  const skipMotion = Boolean(prefersReduced || disableMotion);
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({
     target: frameRef,
@@ -565,7 +297,7 @@ function ScrollParallaxMedia({
   );
   const innerScale = useTransform(smoothProgress, [0, 0.36, 0.72, 1], [1.1, 1.01, 1.01, 1.06]);
 
-  if (prefersReduced) {
+  if (skipMotion) {
     return (
       <div className={className}>
         {children || (
@@ -606,12 +338,17 @@ function FacepassProjectMedia({
   onSelectSlide,
   onOpenLightbox,
   prefersReduced = false,
-  isAdminOrReception = false,
+  editMode = false,
   saving = false,
   statusMsg = '',
   onUploadFiles,
   onAddUrl,
   onRemoveCurrent,
+  diagramHeadLeft = 'Luồng xử lý nhận diện sinh trắc học',
+  diagramHeadRight = 'Thời gian thực < 200 ms',
+  stages = DEFAULT_PUBLIC_CONTENT.projectsSection.facepassStages,
+  onUpdateDiagramHead,
+  onUpdateStage,
 }) {
   const [activeStage, setActiveStage] = useState(1);
   const [showUrlForm, setShowUrlForm] = useState(false);
@@ -742,16 +479,26 @@ function FacepassProjectMedia({
           viewport={{ once: true, amount: 0.25 }}
         >
           <div className="nitek-iot-head">
-            <span>Luồng xử lý nhận diện sinh trắc học</span>
-            <span>Thời gian thực &lt; 200 ms</span>
+            <EditableText
+              editMode={editMode}
+              value={diagramHeadLeft}
+              onChange={(val) => onUpdateDiagramHead?.('facepassDiagramHeadLeft', val)}
+              as="span"
+            />
+            <EditableText
+              editMode={editMode}
+              value={diagramHeadRight}
+              onChange={(val) => onUpdateDiagramHead?.('facepassDiagramHeadRight', val)}
+              as="span"
+            />
           </div>
 
           <div className="nitek-iot-stages">
-            {FACEPASS_PIPELINE_STAGES.map((stage, idx) => {
+            {stages.map((stage, idx) => {
               const isActive = activeStage === idx;
               return (
                 <div
-                  key={stage.title}
+                  key={stage.id || idx}
                   role="button"
                   tabIndex={0}
                   onClick={() => setActiveStage(idx)}
@@ -767,9 +514,28 @@ function FacepassProjectMedia({
                     isActive ? 'is-active' : ''
                   }`}
                 >
-                  <div className="nitek-iot-stage-title">{stage.title}</div>
-                  <span className="nitek-iot-stage-label">{stage.role}</span>
-                  <div className="nitek-iot-stage-sub">{stage.sub}</div>
+                  <EditableText
+                    editMode={editMode}
+                    value={stage.title}
+                    onChange={(val) => onUpdateStage?.(idx, 'title', val)}
+                    as="div"
+                    className="nitek-iot-stage-title"
+                  />
+                  <EditableText
+                    editMode={editMode}
+                    value={stage.role}
+                    onChange={(val) => onUpdateStage?.(idx, 'role', val)}
+                    as="span"
+                    className="nitek-iot-stage-label"
+                  />
+                  <EditableText
+                    editMode={editMode}
+                    value={stage.sub}
+                    onChange={(val) => onUpdateStage?.(idx, 'sub', val)}
+                    as="div"
+                    multiline
+                    className="nitek-iot-stage-sub"
+                  />
                 </div>
               );
             })}
@@ -777,7 +543,7 @@ function FacepassProjectMedia({
         </motion.div>
       )}
 
-      {isAdminOrReception && (
+      {editMode && (
         <div className="nitek-facepass-admin">
           <input
             ref={fileInputRef}
@@ -866,8 +632,10 @@ function FacepassProjectMedia({
   );
 }
 
-function JoinClubModal({ isOpen, onClose }) {
+function JoinClubModal({ isOpen, onClose, joinModal, globalInfo }) {
   if (typeof document === 'undefined') return null;
+  const jm = joinModal || DEFAULT_PUBLIC_CONTENT.joinModal;
+  const gl = globalInfo || DEFAULT_PUBLIC_CONTENT.global;
 
   return createPortal(
     <AnimatePresence>
@@ -910,10 +678,10 @@ function JoinClubModal({ isOpen, onClose }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--text-primary)' }}>
-                  Đăng ký tham gia CLB NITEK
+                  {jm.title}
                 </h3>
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent-primary)', marginTop: 4 }}>
-                  CLB Robotics &amp; IoT · Trường THPT Nguyễn Huệ
+                  {jm.subtitle}
                 </div>
               </div>
               <button
@@ -928,7 +696,7 @@ function JoinClubModal({ isOpen, onClose }) {
             </div>
 
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--text-secondary)', marginBottom: 16 }}>
-              NITEK đón nhận học sinh yêu thích Robotics, lập trình vi điều khiển (ESP32/Arduino), in 3D và truyền thông công nghệ. Theo dõi lịch tuyển thành viên và nhắn tin trực tiếp qua Fanpage chính thức của{'\u00A0'}CLB.
+              {jm.description}
             </p>
 
             <div
@@ -945,23 +713,23 @@ function JoinClubModal({ isOpen, onClose }) {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
                 <IconMapPin size={15} color="var(--accent-primary)" />
-                <span>Phòng STEM — Trường THPT Nguyễn Huệ, TP. Huế</span>
+                <span>{gl.locationText}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
                 <IconMail size={15} color="var(--accent-primary)" />
-                <span>{CLUB_EMAIL}</span>
+                <span>{gl.clubEmail}</span>
               </div>
             </div>
 
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <a
-                href={FANPAGE_URL}
+                href={gl.fanpageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-primary"
                 style={{ flex: 1, minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}
               >
-                <IconFacebook size={16} /> Mở Fanpage Facebook NITEK <IconArrowUpRight size={15} />
+                <IconFacebook size={16} /> {jm.primaryBtnLabel} <IconArrowUpRight size={15} />
               </a>
               <button type="button" className="btn btn-secondary" onClick={onClose} style={{ minHeight: 44 }}>
                 Đóng
@@ -1475,7 +1243,10 @@ export default function NitekClubLanding({
   calculateMemberDiligenceScore,
   isTeacherMember,
   effectiveIsGuest = true,
+  isAdmin = false,
   isAdminOrReception = false,
+  isPublicEditMode = false,
+  onTogglePublicEditMode,
   onOpenModeSettings,
   onSelectQrMember,
   onOpenAbsenceModal,
@@ -1485,6 +1256,26 @@ export default function NitekClubLanding({
   onSwitchToEvents,
 }) {
   const prefersReduced = useReducedMotion();
+  const isEditMode = Boolean(isAdmin && isPublicEditMode);
+  const disableMotion = Boolean(prefersReduced || isEditMode);
+
+  // Live CMS Content & Media Slots (cached locally + synced with Supabase system_settings)
+  const initialCmsRef = useRef(null);
+  if (initialCmsRef.current === null) {
+    initialCmsRef.current = loadCachedPublicCms();
+  }
+  const [savedContent, setSavedContent] = useState(() => initialCmsRef.current.content);
+  const [draftContent, setDraftContent] = useState(() => initialCmsRef.current.content);
+  const [mediaMap, setMediaMap] = useState(() => initialCmsRef.current.mediaMap);
+  const [cmsSaving, setCmsSaving] = useState(false);
+  const [cmsStatusMsg, setCmsStatusMsg] = useState('');
+  const [busyMediaSlot, setBusyMediaSlot] = useState(null);
+  const [showGlobalCmsModal, setShowGlobalCmsModal] = useState(false);
+  const cmsStatusTimerRef = useRef(null);
+
+  const content = isEditMode ? draftContent : savedContent;
+  const isCmsDirty = isEditMode && JSON.stringify(draftContent) !== JSON.stringify(savedContent);
+
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [activeNavSection, setActiveNavSection] = useState('nitek-pillars');
   const [isIndexDocked, setIsIndexDocked] = useState(false);
@@ -1653,37 +1444,75 @@ export default function NitekClubLanding({
     }
   };
 
+  const flashCmsStatus = (msg) => {
+    if (cmsStatusTimerRef.current) {
+      clearTimeout(cmsStatusTimerRef.current);
+    }
+    setCmsStatusMsg(msg);
+    if (msg) {
+      cmsStatusTimerRef.current = setTimeout(() => setCmsStatusMsg(''), 3200);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (facepassStatusTimerRef.current) clearTimeout(facepassStatusTimerRef.current);
       if (honoreeStatusTimerRef.current) clearTimeout(honoreeStatusTimerRef.current);
       if (heroStatusTimerRef.current) clearTimeout(heroStatusTimerRef.current);
+      if (cmsStatusTimerRef.current) clearTimeout(cmsStatusTimerRef.current);
     };
   }, []);
 
+  // Sync draft when entering edit mode
+  useEffect(() => {
+    if (isEditMode) {
+      setDraftContent(savedContent);
+    } else {
+      setShowHeroAdminEditor(false);
+      setShowGlobalCmsModal(false);
+    }
+  }, [isEditMode]);
+
   // Auto-advance the 3 hero background slides smoothly every 7s; resets after manual selection and pauses while editing
   useEffect(() => {
-    if (prefersReduced || showHeroAdminEditor || heroSlides.length <= 1) {
+    if (disableMotion || showHeroAdminEditor || heroSlides.length <= 1) {
       return undefined;
     }
     const timer = setTimeout(() => {
       setHeroSlideIndex((prev) => (prev + 1) % heroSlides.length);
     }, HERO_AUTO_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [heroSlideIndex, heroSlides.length, prefersReduced, showHeroAdminEditor]);
+  }, [heroSlideIndex, heroSlides.length, disableMotion, showHeroAdminEditor]);
 
   useEffect(() => {
     if (!supabase) return undefined;
     let active = true;
 
+    const orFilter = `key.in.(${[
+      PUBLIC_CMS_SETTING_KEY,
+      HERO_SLIDES_SETTING_KEY,
+      FACEPASS_SETTING_KEY,
+      HONOREES_SETTING_KEY,
+    ].join(',')}),key.like.${PUBLIC_CMS_MEDIA_PREFIX}%`;
+
     supabase
       .from('system_settings')
       .select('key, value')
-      .in('key', [HERO_SLIDES_SETTING_KEY, FACEPASS_SETTING_KEY, HONOREES_SETTING_KEY])
+      .or(orFilter)
       .then(({ data, error }) => {
         if (!active || error || !Array.isArray(data)) return;
+        const incomingMedia = {};
+        let hasMediaRows = false;
         for (const row of data) {
-          if (row.key === HERO_SLIDES_SETTING_KEY && row.value) {
+          if (row.key === PUBLIC_CMS_SETTING_KEY && row.value) {
+            const merged = mergePublicContent(row.value);
+            setSavedContent(merged);
+            setDraftContent((prev) => (isEditMode ? prev : merged));
+            cachePublicCmsContent(merged);
+          } else if (row.key?.startsWith(PUBLIC_CMS_MEDIA_PREFIX) && row.value) {
+            incomingMedia[row.key] = String(row.value).trim();
+            hasMediaRows = true;
+          } else if (row.key === HERO_SLIDES_SETTING_KEY && row.value) {
             const parsedSlides = parseHeroSlides(row.value);
             setHeroSlides(parsedSlides);
             try {
@@ -1709,6 +1538,10 @@ export default function NitekClubLanding({
             }
           }
         }
+        if (hasMediaRows) {
+          setMediaMap(incomingMedia);
+          cachePublicCmsMedia(incomingMedia);
+        }
       });
 
     const channel = supabase
@@ -1717,9 +1550,28 @@ export default function NitekClubLanding({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
-          const key = payload?.new?.key;
-          if (key === HERO_SLIDES_SETTING_KEY) {
-            const parsedSlides = parseHeroSlides(payload.new.value);
+          const eventType = payload?.eventType;
+          const key = payload?.new?.key || payload?.old?.key;
+          if (!key) return;
+          if (key === PUBLIC_CMS_SETTING_KEY) {
+            const merged = eventType === 'DELETE'
+              ? mergePublicContent(null)
+              : mergePublicContent(payload?.new?.value);
+            setSavedContent(merged);
+            cachePublicCmsContent(merged);
+          } else if (key.startsWith(PUBLIC_CMS_MEDIA_PREFIX)) {
+            setMediaMap((prev) => {
+              const next = { ...prev };
+              if (eventType === 'DELETE' || !payload?.new?.value) {
+                delete next[key];
+              } else {
+                next[key] = String(payload.new.value).trim();
+              }
+              cachePublicCmsMedia(next);
+              return next;
+            });
+          } else if (key === HERO_SLIDES_SETTING_KEY) {
+            const parsedSlides = parseHeroSlides(payload?.new?.value);
             setHeroSlides(parsedSlides);
             try {
               localStorage.setItem(HERO_SLIDES_STORAGE_KEY, JSON.stringify(parsedSlides));
@@ -1727,7 +1579,7 @@ export default function NitekClubLanding({
               // ignore quota errors
             }
           } else if (key === FACEPASS_SETTING_KEY) {
-            const parsed = parseFacepassImages(payload.new.value);
+            const parsed = parseFacepassImages(payload?.new?.value);
             setFacepassImages(parsed);
             try {
               localStorage.setItem(FACEPASS_STORAGE_KEY, JSON.stringify(parsed));
@@ -1735,7 +1587,7 @@ export default function NitekClubLanding({
               // ignore quota errors
             }
           } else if (key === HONOREES_SETTING_KEY) {
-            const parsedHonorees = parseHonorees(payload.new.value);
+            const parsedHonorees = parseHonorees(payload?.new?.value);
             setHonorees(parsedHonorees);
             try {
               localStorage.setItem(HONOREES_STORAGE_KEY, JSON.stringify(parsedHonorees));
@@ -1752,6 +1604,144 @@ export default function NitekClubLanding({
       supabase.removeChannel(channel);
     };
   }, []);
+
+  const handleSaveAllCms = async () => {
+    setCmsSaving(true);
+    try {
+      await savePublicLandingContent(draftContent);
+      setSavedContent(draftContent);
+      flashCmsStatus('Đã lưu & đồng bộ toàn bộ Trang Công Khai');
+    } catch (err) {
+      flashCmsStatus(err?.message || 'Không thể lưu thay đổi lên máy chủ.');
+    } finally {
+      setCmsSaving(false);
+    }
+  };
+
+  // Keyboard Ctrl+S / Cmd+S shortcut in edit mode
+  useEffect(() => {
+    if (!isEditMode) return undefined;
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!cmsSaving) handleSaveAllCms();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEditMode, cmsSaving, draftContent]);
+
+  const handleDiscardCms = () => {
+    setDraftContent(savedContent);
+    flashCmsStatus('Đã hoàn tác các thay đổi chưa lưu');
+  };
+
+  const handleResetAllCms = async () => {
+    if (
+      !window.confirm(
+        'Khôi phục toàn bộ chữ và hình ảnh tùy chỉnh trên Trang Công Khai về mặc định gốc của CLB NITEK?'
+      )
+    ) {
+      return;
+    }
+    setCmsSaving(true);
+    try {
+      await resetAllPublicLandingCms({ resetLegacyMedia: true });
+      const fresh = mergePublicContent(null);
+      setSavedContent(fresh);
+      setDraftContent(fresh);
+      setMediaMap({});
+      setHeroSlides(DEFAULT_HERO_SLIDES);
+      setFacepassImages(DEFAULT_FACEPASS_IMAGES);
+      setHonorees([]);
+      flashCmsStatus('Đã khôi phục toàn bộ Trang Công Khai về mặc định');
+    } catch (err) {
+      flashCmsStatus(err?.message || 'Không thể khôi phục mặc định.');
+    } finally {
+      setCmsSaving(false);
+    }
+  };
+
+  const handleExitCmsEdit = () => {
+    if (
+      isCmsDirty &&
+      !window.confirm('Bạn có thay đổi chữ chưa lưu. Thoát mà không lưu?')
+    ) {
+      return;
+    }
+    setDraftContent(savedContent);
+    onTogglePublicEditMode?.(false);
+  };
+
+  const handleUploadCmsMedia = async (slotKey, file, maxDim = 1280) => {
+    if (!slotKey || !file) return;
+    setBusyMediaSlot(slotKey);
+    try {
+      const compressed = await compressCmsImageFile(file, maxDim, 0.82, 'Hình ảnh NITEK');
+      await savePublicMediaSlot(slotKey, compressed.src);
+      setMediaMap((prev) => {
+        const next = { ...prev, [slotKey]: compressed.src };
+        cachePublicCmsMedia(next);
+        return next;
+      });
+      flashCmsStatus('Đã cập nhật & đồng bộ hình ảnh mới');
+    } catch (err) {
+      flashCmsStatus(err?.message || 'Không thể tải hình ảnh lên.');
+    } finally {
+      setBusyMediaSlot(null);
+    }
+  };
+
+  const handleApplyCmsMediaUrl = async (slotKey, rawUrl) => {
+    const cleanUrl = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      flashCmsStatus('Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://');
+      return false;
+    }
+    setBusyMediaSlot(slotKey);
+    try {
+      await savePublicMediaSlot(slotKey, cleanUrl);
+      setMediaMap((prev) => {
+        const next = { ...prev, [slotKey]: cleanUrl };
+        cachePublicCmsMedia(next);
+        return next;
+      });
+      flashCmsStatus('Đã áp dụng đường dẫn ảnh mới');
+      return true;
+    } catch (err) {
+      flashCmsStatus(err?.message || 'Không thể lưu đường dẫn ảnh.');
+      return false;
+    } finally {
+      setBusyMediaSlot(null);
+    }
+  };
+
+  const handleResetCmsMedia = async (slotKey) => {
+    if (!slotKey) return;
+    setBusyMediaSlot(slotKey);
+    try {
+      await deletePublicMediaSlot(slotKey);
+      setMediaMap((prev) => {
+        const next = { ...prev };
+        delete next[slotKey];
+        cachePublicCmsMedia(next);
+        return next;
+      });
+      flashCmsStatus('Đã khôi phục ảnh gốc mặc định');
+    } catch (err) {
+      flashCmsStatus(err?.message || 'Không thể khôi phục ảnh gốc.');
+    } finally {
+      setBusyMediaSlot(null);
+    }
+  };
+
+  const reorderArray = (arr, fromIdx, toIdx) => {
+    if (toIdx < 0 || toIdx >= arr.length) return arr;
+    const copy = [...arr];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    return copy;
+  };
 
   const persistFacepassImages = async (nextImages, feedbackLabel = 'Đã lưu & đồng bộ') => {
     setFacepassImages(nextImages);
@@ -1771,19 +1761,11 @@ export default function NitekClubLanding({
 
     setFacepassSaving(true);
     try {
-      const { error } = await supabase.from('system_settings').upsert({
-        key: FACEPASS_SETTING_KEY,
-        value: JSON.stringify(nextImages),
-        updated_at: new Date().toISOString(),
-      });
-      if (error) {
-        flashFacepassStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
-        return false;
-      }
+      await saveLegacySettingKey(FACEPASS_SETTING_KEY, nextImages);
       flashFacepassStatus(feedbackLabel);
       return true;
-    } catch {
-      flashFacepassStatus('Đã lưu trên thiết bị');
+    } catch (err) {
+      flashFacepassStatus(err?.message || 'Đã lưu trên thiết bị');
       return false;
     } finally {
       setFacepassSaving(false);
@@ -1801,7 +1783,7 @@ export default function NitekClubLanding({
       const selected = files.slice(0, remainingSlots);
       const uploaded = [];
       for (const file of selected) {
-        const compressed = await compressFacepassImageFile(file);
+        const compressed = await compressCmsImageFile(file, 1280, 0.82, 'Ảnh thực tế Facepass');
         uploaded.push(compressed);
       }
       if (uploaded.length > 0) {
@@ -1858,19 +1840,11 @@ export default function NitekClubLanding({
 
     setHonoreesSaving(true);
     try {
-      const { error } = await supabase.from('system_settings').upsert({
-        key: HONOREES_SETTING_KEY,
-        value: JSON.stringify(trimmed),
-        updated_at: new Date().toISOString(),
-      });
-      if (error) {
-        flashHonoreesStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
-        return false;
-      }
+      await saveLegacySettingKey(HONOREES_SETTING_KEY, trimmed);
       flashHonoreesStatus(feedbackLabel);
       return true;
-    } catch {
-      flashHonoreesStatus('Đã lưu trên thiết bị');
+    } catch (err) {
+      flashHonoreesStatus(err?.message || 'Đã lưu trên thiết bị');
       return false;
     } finally {
       setHonoreesSaving(false);
@@ -1888,7 +1862,7 @@ export default function NitekClubLanding({
       const selected = files.slice(0, remainingSlots);
       const uploaded = [];
       for (const file of selected) {
-        const compressed = await compressFacepassImageFile(
+        const compressed = await compressCmsImageFile(
           file,
           1440,
           0.85,
@@ -1971,19 +1945,11 @@ export default function NitekClubLanding({
 
     setHeroSlidesSaving(true);
     try {
-      const { error } = await supabase.from('system_settings').upsert({
-        key: HERO_SLIDES_SETTING_KEY,
-        value: JSON.stringify(normalized),
-        updated_at: new Date().toISOString(),
-      });
-      if (error) {
-        flashHeroStatus(`Đã lưu trên máy (chưa đồng bộ: ${error.message})`);
-        return false;
-      }
+      await saveLegacySettingKey(HERO_SLIDES_SETTING_KEY, normalized);
       flashHeroStatus(feedbackLabel);
       return true;
-    } catch {
-      flashHeroStatus('Đã lưu trên thiết bị');
+    } catch (err) {
+      flashHeroStatus(err?.message || 'Đã lưu trên thiết bị');
       return false;
     } finally {
       setHeroSlidesSaving(false);
@@ -1995,7 +1961,7 @@ export default function NitekClubLanding({
     setHeroSlidesSaving(true);
     try {
       const fallback = DEFAULT_HERO_SLIDES[slotIdx] || DEFAULT_HERO_SLIDES[0];
-      const compressed = await compressFacepassImageFile(
+      const compressed = await compressCmsImageFile(
         file,
         1600,
         0.84,
@@ -2129,7 +2095,7 @@ export default function NitekClubLanding({
   // Track visible section in floating anchor rail
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return undefined;
-    const sectionIds = SECTION_NAV_ITEMS.map((item) => item.id);
+    const sectionIds = (DEFAULT_PUBLIC_CONTENT.navItems || []).map((item) => item.id);
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
@@ -2294,9 +2260,54 @@ export default function NitekClubLanding({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxState]);
 
+  const navItems = content.navItems || DEFAULT_PUBLIC_CONTENT.navItems;
+  const heroData = content.hero || DEFAULT_PUBLIC_CONTENT.hero;
+  const globalInfo = content.global || DEFAULT_PUBLIC_CONTENT.global;
+  const pillarsSection = content.pillarsSection || DEFAULT_PUBLIC_CONTENT.pillarsSection;
+  const projectsSection = content.projectsSection || DEFAULT_PUBLIC_CONTENT.projectsSection;
+  const achievementsSection = content.achievementsSection || DEFAULT_PUBLIC_CONTENT.achievementsSection;
+  const honoreesSection = content.honoreesSection || DEFAULT_PUBLIC_CONTENT.honoreesSection;
+  const gallerySection = content.gallerySection || DEFAULT_PUBLIC_CONTENT.gallerySection;
+  const teamSection = content.teamSection || DEFAULT_PUBLIC_CONTENT.teamSection;
+  const certificatesSection = content.certificatesSection || DEFAULT_PUBLIC_CONTENT.certificatesSection;
+  const membersSection = content.membersSection || DEFAULT_PUBLIC_CONTENT.membersSection;
+  const footerData = content.footer || DEFAULT_PUBLIC_CONTENT.footer;
+
+  const resolvedGalleryItems = (gallerySection.items || []).map((item) => ({
+    ...item,
+    src: resolveCmsMedia(item.mediaSlot, mediaMap, DEFAULT_MEDIA_ASSETS, item.customSrc),
+  }));
+  const advisoryPosterSrc = resolveCmsMedia(
+    teamSection.advisory?.mediaSlot,
+    mediaMap,
+    DEFAULT_MEDIA_ASSETS
+  );
+  const advisoryLightboxItems = [
+    {
+      src: advisoryPosterSrc,
+      alt: teamSection.advisory?.posterAlt || teamSection.advisory?.title || 'Ban Cố vấn CLB NITEK',
+      context: 'Ban Cố vấn · CLB Robotics & IoT NITEK',
+      title: teamSection.advisory?.title || 'Ban Cố vấn chuyên môn',
+      caption: teamSection.advisory?.lightboxCaption || teamSection.advisory?.description || '',
+    },
+  ];
+  const resolvedExecutiveBoard = (teamSection.executiveMembers || []).map((leader) => ({
+    ...leader,
+    src: resolveCmsMedia(leader.mediaSlot, mediaMap, DEFAULT_MEDIA_ASSETS, leader.customSrc),
+  }));
+  const executiveLightboxItems = resolvedExecutiveBoard.map((leader) => ({
+    src: leader.src,
+    alt: leader.alt || leader.name,
+    context: `${leader.role} · ${leader.term}`,
+    title: leader.name,
+    caption: `${leader.role} CLB Robotics & IoT NITEK (${leader.term}) — ${leader.detail}.`,
+  }));
+  const footerLogoSrc =
+    resolveCmsMedia(footerData.logoSlot, mediaMap, DEFAULT_MEDIA_ASSETS) || logoImg;
+
   return (
-    <div className="nitek-landing">
-      {!prefersReduced && (
+    <div className={`nitek-landing ${isEditMode ? 'is-cms-editing' : ''}`.trim()}>
+      {!disableMotion && (
         <motion.div
           className="nitek-viewport-progress"
           style={{ scaleX: smoothScrollProgress }}
@@ -2304,24 +2315,42 @@ export default function NitekClubLanding({
         />
       )}
 
+      {isEditMode && (
+        <PublicCmsFloatingBar
+          isDirty={isCmsDirty}
+          saving={cmsSaving}
+          statusMsg={cmsStatusMsg}
+          onSave={handleSaveAllCms}
+          onDiscard={handleDiscardCms}
+          onResetAll={handleResetAllCms}
+          onOpenGlobalModal={() => setShowGlobalCmsModal(true)}
+          onToggleHeroSlides={() => {
+            setShowHeroAdminEditor((prev) => !prev);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          showHeroSlidesPanel={showHeroAdminEditor}
+          onExit={handleExitCmsEdit}
+        />
+      )}
+
       {/* FULL-BLEED TOP HERO BACKGROUND STAGE */}
       <motion.section
         className="nitek-hero"
         aria-labelledby="nitek-hero-heading"
-        initial={prefersReduced ? false : { opacity: 0 }}
+        initial={disableMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.48, ease: EASE_OUT }}
       >
         <motion.div
           ref={heroFrameRef}
           className="nitek-hero-banner"
-          style={prefersReduced ? undefined : { clipPath: heroBannerClip, scale: heroBannerScale }}
+          style={disableMotion ? undefined : { clipPath: heroBannerClip, scale: heroBannerScale }}
           onTouchStart={handleHeroTouchStart}
           onTouchEnd={handleHeroTouchEnd}
         >
           <motion.div
             className="nitek-hero-bg-layer"
-            style={prefersReduced ? undefined : { y: heroParallaxY, scale: heroBgScale }}
+            style={disableMotion ? undefined : { y: heroParallaxY, scale: heroBgScale }}
           >
             <AnimatePresence initial={false}>
               <motion.img
@@ -2329,9 +2358,9 @@ export default function NitekClubLanding({
                 src={currentHeroSlide.src}
                 alt={currentHeroSlide.alt}
                 className="nitek-hero-bg-img"
-                initial={prefersReduced ? false : { opacity: 0, scale: 1.035 }}
+                initial={disableMotion ? false : { opacity: 0, scale: 1.035 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={prefersReduced ? undefined : { opacity: 0 }}
+                exit={disableMotion ? undefined : { opacity: 0 }}
                 transition={{ duration: 1.15, ease: EASE_SETTLE }}
               />
             </AnimatePresence>
@@ -2342,38 +2371,101 @@ export default function NitekClubLanding({
               <motion.div
                 className="nitek-hero-copyplate"
                 style={
-                  prefersReduced
+                  disableMotion
                     ? undefined
                     : { y: heroCopyY, scale: heroCopyScale, opacity: heroCopyOpacity }
                 }
               >
-                <h1 id="nitek-hero-heading" className="nitek-hero-title">
-                  CLB Robotics &amp; IoT NITEK
-                </h1>
-                <p className="nitek-hero-slogan">
-                  “Nơi những đam mê công nghệ được đánh thức”
-                </p>
-                <p className="nitek-hero-place">
-                  Phòng STEM Innovation · Trường THPT Nguyễn Huệ, TP.{'\u00A0'}Huế
-                </p>
+                <EditableText
+                  editMode={isEditMode}
+                  as="h1"
+                  id="nitek-hero-heading"
+                  className="nitek-hero-title"
+                  value={heroData.title}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({ ...prev, hero: { ...prev.hero, title: val } }))
+                  }
+                  ariaLabel="Tiêu đề chính đầu trang"
+                />
+                <EditableText
+                  editMode={isEditMode}
+                  as="p"
+                  className="nitek-hero-slogan"
+                  value={heroData.slogan}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({ ...prev, hero: { ...prev.hero, slogan: val } }))
+                  }
+                  ariaLabel="Slogan CLB"
+                />
+                <EditableText
+                  editMode={isEditMode}
+                  as="p"
+                  className="nitek-hero-place"
+                  value={heroData.place}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({ ...prev, hero: { ...prev.hero, place: val } }))
+                  }
+                  ariaLabel="Địa điểm hoạt động"
+                />
 
                 <div className="nitek-cta-row">
-                  <button
-                    id="btn-hero-join-nitek"
-                    type="button"
-                    className="nitek-btn-hero-luxury"
-                    onClick={() => setShowJoinModal(true)}
-                  >
-                    Đăng ký tham gia <IconArrowUpRight size={15} />
-                  </button>
-                  <button
-                    id="btn-hero-explore-projects"
-                    type="button"
-                    className="nitek-btn-hero-secondary"
-                    onClick={() => scrollToSection('nitek-projects')}
-                  >
-                    Khám phá dự án
-                  </button>
+                  {isEditMode ? (
+                    <>
+                      <div className="nitek-cms-inline-cta">
+                        <EditableText
+                          editMode
+                          value={heroData.primaryCta}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              hero: { ...prev.hero, primaryCta: val },
+                            }))
+                          }
+                          className="nitek-cms-cta-input nitek-cms-cta-input--primary"
+                          ariaLabel="Nhãn nút hành động chính"
+                        />
+                        <button
+                          type="button"
+                          className="nitek-cms-mini-btn"
+                          onClick={() => setShowGlobalCmsModal(true)}
+                          title="Chỉnh sửa nội dung hộp thoại Đăng ký & Link Fanpage"
+                        >
+                          <IconSettings size={12} /> Sửa hộp thoại
+                        </button>
+                      </div>
+                      <EditableText
+                        editMode
+                        value={heroData.secondaryCta}
+                        onChange={(val) =>
+                          setDraftContent((prev) => ({
+                            ...prev,
+                            hero: { ...prev.hero, secondaryCta: val },
+                          }))
+                        }
+                        className="nitek-cms-cta-input"
+                        ariaLabel="Nhãn nút hành động phụ"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        id="btn-hero-join-nitek"
+                        type="button"
+                        className="nitek-btn-hero-luxury"
+                        onClick={() => setShowJoinModal(true)}
+                      >
+                        {heroData.primaryCta} <IconArrowUpRight size={15} />
+                      </button>
+                      <button
+                        id="btn-hero-explore-projects"
+                        type="button"
+                        className="nitek-btn-hero-secondary"
+                        onClick={() => scrollToSection('nitek-projects')}
+                      >
+                        {heroData.secondaryCta}
+                      </button>
+                    </>
+                  )}
                 </div>
               </motion.div>
 
@@ -2381,7 +2473,7 @@ export default function NitekClubLanding({
                 className="nitek-hero-nav-arrows"
                 role="group"
                 aria-label="Điều hướng ảnh nền CLB NITEK"
-                style={prefersReduced ? undefined : { opacity: heroCopyOpacity }}
+                style={disableMotion ? undefined : { opacity: heroCopyOpacity }}
               >
                 <button
                   id="btn-hero-prev-slide"
@@ -2437,22 +2529,75 @@ export default function NitekClubLanding({
         <div className="nitek-hero-ledger">
           <div className="nitek-hero-session-inline">
             <div className="nitek-hero-session-copy">
-              <span className="nitek-hero-session-title">
-                {nextSession ? nextSession.title : 'Sinh hoạt định kỳ tại Phòng STEM'}
-              </span>
-              <span className="nitek-hero-session-status">
-                {sessionStatus?.label || 'Sinh hoạt định kỳ'}
-              </span>
+              {nextSession ? (
+                <span className="nitek-hero-session-title">{nextSession.title}</span>
+              ) : (
+                <EditableText
+                  editMode={isEditMode}
+                  as="span"
+                  className="nitek-hero-session-title"
+                  value={heroData.fallbackSessionTitle}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, fallbackSessionTitle: val },
+                    }))
+                  }
+                />
+              )}
+              {sessionStatus?.label ? (
+                <span className="nitek-hero-session-status">{sessionStatus.label}</span>
+              ) : (
+                <EditableText
+                  editMode={isEditMode}
+                  as="span"
+                  className="nitek-hero-session-status"
+                  value={heroData.fallbackSessionStatus}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, fallbackSessionStatus: val },
+                    }))
+                  }
+                />
+              )}
             </div>
             <div className="nitek-hero-ledger-actions">
-              <button
-                type="button"
-                className="nitek-btn-link"
-                onClick={() => scrollToSection('nitek-members')}
-              >
-                Lấy mã QR điểm danh <IconArrowUpRight size={14} />
-              </button>
-              {isAdminOrReception && (
+              {isEditMode ? (
+                <EditableText
+                  editMode
+                  value={heroData.qrLinkLabel}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, qrLinkLabel: val },
+                    }))
+                  }
+                  className="nitek-btn-link"
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="nitek-btn-link"
+                  onClick={() => scrollToSection('nitek-members')}
+                >
+                  {heroData.qrLinkLabel} <IconArrowUpRight size={14} />
+                </button>
+              )}
+              {isAdmin && (
+                <button
+                  id="btn-landing-toggle-cms"
+                  type="button"
+                  className={`${isEditMode ? 'nitek-btn-primary' : 'nitek-btn-outline'} nitek-btn-compact`}
+                  onClick={() =>
+                    isEditMode ? handleExitCmsEdit() : onTogglePublicEditMode?.(true)
+                  }
+                >
+                  <IconEdit size={14} />
+                  <span>{isEditMode ? 'Đang sửa trang công khai' : 'Chỉnh sửa trang công khai'}</span>
+                </button>
+              )}
+              {isEditMode && (
                 <button
                   id="btn-toggle-hero-slides-admin"
                   type="button"
@@ -2469,7 +2614,7 @@ export default function NitekClubLanding({
           </div>
         </div>
 
-        {isAdminOrReception && showHeroAdminEditor && (
+        {isEditMode && showHeroAdminEditor && (
           <div id="nitek-hero-admin-panel" className="nitek-hero-admin-wrap">
             <div className="nitek-hero-admin-head">
               <div className="nitek-hero-admin-title-group">
@@ -2628,7 +2773,7 @@ export default function NitekClubLanding({
         aria-label="Mục lục trang CLB NITEK"
       >
         <div ref={navLinksRef} className="nitek-index-links">
-          {SECTION_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = activeNavSection === item.id;
             return (
               <button
@@ -2664,6 +2809,18 @@ export default function NitekClubLanding({
               Cổng Sự Kiện <IconArrowUpRight size={13} />
             </button>
           )}
+          {isAdmin && (
+            <button
+              id="btn-landing-toggle-cms-nav"
+              type="button"
+              className={`nitek-btn-utility ${isEditMode ? 'is-active-cms' : ''}`}
+              onClick={() =>
+                isEditMode ? handleExitCmsEdit() : onTogglePublicEditMode?.(true)
+              }
+            >
+              <IconEdit size={13} /> {isEditMode ? 'Hoàn tất sửa' : 'Chỉnh sửa trang'}
+            </button>
+          )}
           {isAdminOrReception && onOpenModeSettings && (
             <button
               id="btn-landing-mode-settings"
@@ -2685,31 +2842,156 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-manifesto-block">
-          <h2 id="nitek-pillars-heading" className="nitek-manifesto-title">
-            Từ bản vẽ nguyên lý đến <em>phần cứng vận hành</em>
-          </h2>
-          <ScrollScrubText
-            className="nitek-manifesto-lead"
-            text={
-              'Môi trường thực nghiệm giúp học sinh rèn tư duy kỹ thuật, làm chủ phần cứng và giải quyết bài toán thực\u00A0tế.'
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-pillars-heading"
+            className="nitek-manifesto-title"
+            main={pillarsSection.headingMain}
+            accent={pillarsSection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                pillarsSection: { ...prev.pillarsSection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                pillarsSection: { ...prev.pillarsSection, headingAccent: val },
+              }))
             }
           />
+          {isEditMode ? (
+            <EditableText
+              editMode
+              as="p"
+              multiline
+              rows={3}
+              className="nitek-manifesto-lead"
+              value={pillarsSection.lead}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  pillarsSection: { ...prev.pillarsSection, lead: val },
+                }))
+              }
+              ariaLabel="Đoạn mở đầu giới thiệu lĩnh vực"
+            />
+          ) : (
+            <ScrollScrubText className="nitek-manifesto-lead" text={pillarsSection.lead} />
+          )}
         </div>
 
         <div ref={pillarsListRef} className="nitek-specimen-list">
-          {TECHNICAL_PILLARS.map((pillar, idx) => (
+          {(pillarsSection.items || []).map((pillar, idx) => (
             <motion.article
-              key={pillar.title}
+              key={pillar.id || idx}
               className="nitek-specimen-row"
-              initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+              initial={disableMotion ? false : { opacity: 0, y: 14 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.14 }}
               transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.2), ease: EASE_SETTLE }}
             >
-              <h3 className="nitek-specimen-title">{pillar.title}</h3>
-              <p className="nitek-specimen-desc">{pillar.description}</p>
-              <div className="nitek-specimen-tools">{pillar.tags.join(' · ')}</div>
-              {!prefersReduced && (
+              <div className="nitek-cms-cell-stack">
+                <EditableText
+                  editMode={isEditMode}
+                  as="h3"
+                  className="nitek-specimen-title"
+                  value={pillar.title}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      pillarsSection: {
+                        ...prev.pillarsSection,
+                        items: prev.pillarsSection.items.map((item, i) =>
+                          i === idx ? { ...item, title: val } : item
+                        ),
+                      },
+                    }))
+                  }
+                />
+                <EditableItemToolbar
+                  editMode={isEditMode}
+                  index={idx}
+                  total={(pillarsSection.items || []).length}
+                  onMoveUp={() =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      pillarsSection: {
+                        ...prev.pillarsSection,
+                        items: reorderArray(prev.pillarsSection.items, idx, idx - 1),
+                      },
+                    }))
+                  }
+                  onMoveDown={() =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      pillarsSection: {
+                        ...prev.pillarsSection,
+                        items: reorderArray(prev.pillarsSection.items, idx, idx + 1),
+                      },
+                    }))
+                  }
+                  onRemove={() =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      pillarsSection: {
+                        ...prev.pillarsSection,
+                        items: prev.pillarsSection.items.filter((_, i) => i !== idx),
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <EditableText
+                editMode={isEditMode}
+                as="p"
+                multiline
+                className="nitek-specimen-desc"
+                value={pillar.description}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    pillarsSection: {
+                      ...prev.pillarsSection,
+                      items: prev.pillarsSection.items.map((item, i) =>
+                        i === idx ? { ...item, description: val } : item
+                      ),
+                    },
+                  }))
+                }
+              />
+              {isEditMode ? (
+                <EditableText
+                  editMode
+                  as="div"
+                  className="nitek-specimen-tools"
+                  value={(pillar.tags || []).join(' · ')}
+                  placeholder="Nhãn kỹ thuật cách nhau bằng dấu ·"
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      pillarsSection: {
+                        ...prev.pillarsSection,
+                        items: prev.pillarsSection.items.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                tags: val
+                                  .split(/[·,]/)
+                                  .map((t) => t.trim())
+                                  .filter(Boolean),
+                              }
+                            : item
+                        ),
+                      },
+                    }))
+                  }
+                />
+              ) : (
+                <div className="nitek-specimen-tools">{(pillar.tags || []).join(' · ')}</div>
+              )}
+              {!disableMotion && (
                 <DisciplineMorphRule
                   progress={smoothPillarsProgress}
                   range={[idx * 0.24, Math.min(1, idx * 0.24 + 0.44)]}
@@ -2718,6 +3000,34 @@ export default function NitekClubLanding({
             </motion.article>
           ))}
         </div>
+
+        {isEditMode && (
+          <div className="nitek-cms-section-add">
+            <button
+              type="button"
+              className="nitek-cms-add-btn"
+              onClick={() =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  pillarsSection: {
+                    ...prev.pillarsSection,
+                    items: [
+                      ...(prev.pillarsSection.items || []),
+                      {
+                        id: `pillar-${Date.now()}`,
+                        title: 'Lĩnh vực mới',
+                        description: 'Mô tả ngắn gọn về lĩnh vực hoạt động.',
+                        tags: ['Kỹ năng 1', 'Kỹ năng 2'],
+                      },
+                    ],
+                  },
+                }))
+              }
+            >
+              <IconPlus size={14} /> Thêm lĩnh vực mới
+            </button>
+          </div>
+        )}
       </motion.section>
 
       {/* FEATURED PROJECTS SECTION (Asymmetric 7/5 Editorial Spreads) */}
@@ -2728,78 +3038,362 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-section-head">
-          <h2 id="nitek-projects-heading" className="nitek-section-title">
-            Dự án thực nghiệm &amp; <em>Hoạt động STEM</em>
-          </h2>
-          <p className="nitek-section-sub">
-            Những chương trình workshop, đề tài KHKT và sân chơi công nghệ tiêu biểu của CLB{'\u00A0'}NITEK.
-          </p>
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-projects-heading"
+            className="nitek-section-title"
+            main={projectsSection.headingMain}
+            accent={projectsSection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                projectsSection: { ...prev.projectsSection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                projectsSection: { ...prev.projectsSection, headingAccent: val },
+              }))
+            }
+          />
+          <EditableText
+            editMode={isEditMode}
+            as="p"
+            multiline
+            className="nitek-section-sub"
+            value={projectsSection.subtitle}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                projectsSection: { ...prev.projectsSection, subtitle: val },
+              }))
+            }
+          />
         </div>
 
         <div className="nitek-project-rows">
-          {FEATURED_PROJECTS.map((proj, index) => (
-            <article
-              key={proj.title}
-              className={`nitek-project-row ${
-                index === 0
-                  ? 'nitek-project-row--lead'
-                  : index % 2 === 1
-                    ? 'nitek-project-row--reverse'
-                    : 'nitek-project-row--wide'
-              }`}
-            >
-              {proj.image ? (
-                <ScrollParallaxMedia
-                  src={proj.image}
-                  alt={proj.imageAlt || proj.title}
-                  className="nitek-project-media"
-                  imgClassName="nitek-project-img"
-                  parallaxPct={4}
-                />
-              ) : (
-                <FacepassProjectMedia
-                  images={facepassImages}
-                  slideIndex={facepassSlideIndex}
-                  onSelectSlide={setFacepassSlideIndex}
-                  onOpenLightbox={(idx) =>
-                    setLightboxState({
-                      items: facepassImages.map((img) => ({
-                        src: img.src,
-                        alt: img.label || 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
-                        context: 'Thị giác máy tính & Sinh trắc học · CLB NITEK',
-                        title: 'Hệ thống điểm danh nhận diện khuôn mặt Facepass',
-                        caption: img.label || 'Hình ảnh triển khai thực tế hệ thống Facepass.',
-                      })),
-                      index: idx,
-                    })
-                  }
-                  prefersReduced={prefersReduced}
-                  isAdminOrReception={isAdminOrReception}
-                  saving={facepassSaving}
-                  statusMsg={facepassStatusMsg}
-                  onUploadFiles={handleUploadFacepassFiles}
-                  onAddUrl={handleAddFacepassUrl}
-                  onRemoveCurrent={handleRemoveFacepassImage}
-                />
-              )}
+          {(projectsSection.items || []).map((proj, index) => {
+            const projImgSrc = !proj.isFacepassShowcase
+              ? resolveCmsMedia(proj.mediaSlot, mediaMap, DEFAULT_MEDIA_ASSETS, proj.customSrc)
+              : null;
 
-              <div className="nitek-project-copy">
-                <h3 className="nitek-project-title">{proj.title}</h3>
-                <div className="nitek-project-context">{proj.context}</div>
-                <p className="nitek-project-desc">{proj.description}</p>
+            return (
+              <article
+                key={proj.id || index}
+                className={`nitek-project-row ${
+                  index === 0
+                    ? 'nitek-project-row--lead'
+                    : index % 2 === 1
+                      ? 'nitek-project-row--reverse'
+                      : 'nitek-project-row--wide'
+                }`}
+              >
+                {proj.isFacepassShowcase ? (
+                  <FacepassProjectMedia
+                    images={facepassImages}
+                    slideIndex={facepassSlideIndex}
+                    onSelectSlide={setFacepassSlideIndex}
+                    onOpenLightbox={(idx) =>
+                      setLightboxState({
+                        items: facepassImages.map((img) => ({
+                          src: img.src,
+                          alt: img.label || proj.title,
+                          context: proj.context || 'Thị giác máy tính & Sinh trắc học · CLB NITEK',
+                          title: proj.title,
+                          caption: img.label || 'Hình ảnh triển khai thực tế hệ thống Facepass.',
+                        })),
+                        index: idx,
+                      })
+                    }
+                    prefersReduced={disableMotion}
+                    editMode={isEditMode}
+                    saving={facepassSaving}
+                    statusMsg={facepassStatusMsg}
+                    onUploadFiles={handleUploadFacepassFiles}
+                    onAddUrl={handleAddFacepassUrl}
+                    onRemoveCurrent={handleRemoveFacepassImage}
+                    diagramHeadLeft={projectsSection.facepassDiagramHeadLeft}
+                    diagramHeadRight={projectsSection.facepassDiagramHeadRight}
+                    stages={projectsSection.facepassStages}
+                    onUpdateDiagramHead={(field, val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: { ...prev.projectsSection, [field]: val },
+                      }))
+                    }
+                    onUpdateStage={(stageIdx, field, val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          facepassStages: (prev.projectsSection.facepassStages || []).map((st, si) =>
+                            si === stageIdx ? { ...st, [field]: val } : st
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                ) : (
+                  <EditableImageSlot
+                    editMode={isEditMode}
+                    slotKey={proj.mediaSlot}
+                    isCustomized={Boolean(proj.mediaSlot && mediaMap[proj.mediaSlot])}
+                    busy={busyMediaSlot === proj.mediaSlot}
+                    label="Đổi ảnh dự án"
+                    onUploadFile={handleUploadCmsMedia}
+                    onApplyUrl={handleApplyCmsMediaUrl}
+                    onReset={handleResetCmsMedia}
+                  >
+                    <ScrollParallaxMedia
+                      src={projImgSrc || stemLabLectureImg}
+                      alt={proj.imageAlt || proj.title}
+                      className="nitek-project-media"
+                      imgClassName="nitek-project-img"
+                      parallaxPct={4}
+                      disableMotion={disableMotion}
+                    />
+                  </EditableImageSlot>
+                )}
 
-                <div className="nitek-spec-rows">
-                  {proj.specs.map((sp) => (
-                    <div key={sp.key} className="nitek-meta-row">
-                      <span className="nitek-meta-key">{sp.key}</span>
-                      <span className="nitek-meta-val">{sp.value}</span>
-                    </div>
-                  ))}
+                <div className="nitek-project-copy">
+                  <EditableItemToolbar
+                    editMode={isEditMode}
+                    index={index}
+                    total={(projectsSection.items || []).length}
+                    onMoveUp={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          items: reorderArray(prev.projectsSection.items, index, index - 1),
+                        },
+                      }))
+                    }
+                    onMoveDown={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          items: reorderArray(prev.projectsSection.items, index, index + 1),
+                        },
+                      }))
+                    }
+                    onRemove={
+                      proj.isFacepassShowcase
+                        ? undefined
+                        : () =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              projectsSection: {
+                                ...prev.projectsSection,
+                                items: prev.projectsSection.items.filter((_, i) => i !== index),
+                              },
+                            }))
+                    }
+                    removeLabel="Xóa dự án"
+                  />
+
+                  <EditableText
+                    editMode={isEditMode}
+                    as="h3"
+                    className="nitek-project-title"
+                    value={proj.title}
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          items: prev.projectsSection.items.map((item, i) =>
+                            i === index ? { ...item, title: val } : item
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                  <EditableText
+                    editMode={isEditMode}
+                    as="div"
+                    className="nitek-project-context"
+                    value={proj.context}
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          items: prev.projectsSection.items.map((item, i) =>
+                            i === index ? { ...item, context: val } : item
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                  <EditableText
+                    editMode={isEditMode}
+                    as="p"
+                    multiline
+                    rows={3}
+                    className="nitek-project-desc"
+                    value={proj.description}
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        projectsSection: {
+                          ...prev.projectsSection,
+                          items: prev.projectsSection.items.map((item, i) =>
+                            i === index ? { ...item, description: val } : item
+                          ),
+                        },
+                      }))
+                    }
+                  />
+
+                  <div className="nitek-spec-rows">
+                    {(proj.specs || []).map((sp, spIdx) => (
+                      <div key={`${proj.id}-spec-${spIdx}`} className="nitek-meta-row">
+                        <EditableText
+                          editMode={isEditMode}
+                          as="span"
+                          className="nitek-meta-key"
+                          value={sp.key}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              projectsSection: {
+                                ...prev.projectsSection,
+                                items: prev.projectsSection.items.map((item, i) =>
+                                  i === index
+                                    ? {
+                                        ...item,
+                                        specs: item.specs.map((s, si) =>
+                                          si === spIdx ? { ...s, key: val } : s
+                                        ),
+                                      }
+                                    : item
+                                ),
+                              },
+                            }))
+                          }
+                        />
+                        <div className="nitek-cms-spec-val-wrap">
+                          <EditableText
+                            editMode={isEditMode}
+                            as="span"
+                            className="nitek-meta-val"
+                            value={sp.value}
+                            onChange={(val) =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                projectsSection: {
+                                  ...prev.projectsSection,
+                                  items: prev.projectsSection.items.map((item, i) =>
+                                    i === index
+                                      ? {
+                                          ...item,
+                                          specs: item.specs.map((s, si) =>
+                                            si === spIdx ? { ...s, value: val } : s
+                                          ),
+                                        }
+                                      : item
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                          {isEditMode && (
+                            <button
+                              type="button"
+                              className="nitek-cms-mini-btn nitek-cms-mini-btn--danger"
+                              aria-label="Xóa thông số"
+                              onClick={() =>
+                                setDraftContent((prev) => ({
+                                  ...prev,
+                                  projectsSection: {
+                                    ...prev.projectsSection,
+                                    items: prev.projectsSection.items.map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            specs: item.specs.filter((_, si) => si !== spIdx),
+                                          }
+                                        : item
+                                    ),
+                                  },
+                                }))
+                              }
+                            >
+                              <IconX size={11} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        className="nitek-cms-mini-btn"
+                        style={{ marginTop: 8, width: 'fit-content' }}
+                        onClick={() =>
+                          setDraftContent((prev) => ({
+                            ...prev,
+                            projectsSection: {
+                              ...prev.projectsSection,
+                              items: prev.projectsSection.items.map((item, i) =>
+                                i === index
+                                  ? {
+                                      ...item,
+                                      specs: [
+                                        ...(item.specs || []),
+                                        { key: 'Thông số', value: 'Chi tiết mới' },
+                                      ],
+                                    }
+                                  : item
+                              ),
+                            },
+                          }))
+                        }
+                      >
+                        <IconPlus size={12} /> Thêm dòng thông số
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
+
+        {isEditMode && (
+          <div className="nitek-cms-section-add">
+            <button
+              type="button"
+              className="nitek-cms-add-btn"
+              onClick={() =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  projectsSection: {
+                    ...prev.projectsSection,
+                    items: [
+                      ...(prev.projectsSection.items || []),
+                      {
+                        id: `proj-${Date.now()}`,
+                        mediaSlot: makeMediaSlotKey('project'),
+                        context: 'Dự án STEM · CLB NITEK',
+                        title: 'Dự án thực nghiệm mới',
+                        description: 'Mô tả ngắn gọn về mục tiêu, công nghệ và kết quả của dự án.',
+                        imageAlt: 'Ảnh minh họa dự án CLB NITEK',
+                        isFacepassShowcase: false,
+                        specs: [{ key: 'Nền tảng', value: 'Robotics / IoT' }],
+                      },
+                    ],
+                  },
+                }))
+              }
+            >
+              <IconPlus size={14} /> Thêm dự án mới
+            </button>
+          </div>
+        )}
       </motion.section>
 
       {/* ACHIEVEMENTS SECTION (Full-Bleed Deep NITEK Midnight Band) */}
@@ -2809,42 +3403,258 @@ export default function NitekClubLanding({
         className="nitek-band nitek-band--navy nitek-morph-bleed-band"
         aria-labelledby="nitek-achievements-heading"
         style={
-          prefersReduced
+          disableMotion
             ? undefined
             : { clipPath: achievementsClip, scale: achievementsScale }
         }
       >
         <div className="nitek-band-inner">
           <div className="nitek-section-head">
-            <h2 id="nitek-achievements-heading" className="nitek-section-title">
-              Dấu ấn đấu trường Robotics &amp; <em>Học thuật 2026–2027</em>
-            </h2>
-            <p className="nitek-section-sub">
-              Thành tích nổi bật của đội tuyển Robotics và các thành viên NITEK được ghi nhận trên Fanpage chính thức của{'\u00A0'}CLB.
-            </p>
-          </div>
-
-          <div className="nitek-achievement-top">
-            <ScrollParallaxMedia
-              src={roboticsFinalsImg}
-              alt="Hai đội NITEK PRIME và NITEK ULTIMATE vào Vòng Chung kết Cuộc thi Sáng tạo Robotics TP. Huế 2026"
-              className="nitek-achievement-frame"
-              parallaxPct={3.5}
+            <EditableSplitHeading
+              editMode={isEditMode}
+              id="nitek-achievements-heading"
+              className="nitek-section-title"
+              main={achievementsSection.headingMain}
+              accent={achievementsSection.headingAccent}
+              onChangeMain={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  achievementsSection: { ...prev.achievementsSection, headingMain: val },
+                }))
+              }
+              onChangeAccent={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  achievementsSection: { ...prev.achievementsSection, headingAccent: val },
+                }))
+              }
             />
-
-            <div className="nitek-achievement-copy">
-              <h3 className="nitek-achievement-subhead">
-                Hai đội tuyển NITEK tiến vào Vòng Chung kết Robotics Thành phố Huế
-              </h3>
-              <p className="nitek-achievement-desc">
-                Vượt qua vòng tranh tài kịch tính với chủ đề “New Era — Kỷ nguyên vươn mình” do Thành Đoàn Huế và Trường ĐH Khoa học — ĐH Huế tổ chức, hai đại diện CLB NITEK giành vé bước vào Vòng Chung kết (12–13/12/2026).
-              </p>
-              <div className="nitek-achievement-teams">
-                <span className="nitek-team-code">R3_001 · NITEK PRIME</span>
-                <span className="nitek-team-code">R3_002 · NITEK ULTIMATE</span>
-              </div>
-            </div>
+            <EditableText
+              editMode={isEditMode}
+              as="p"
+              multiline
+              className="nitek-section-sub"
+              value={achievementsSection.subtitle}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  achievementsSection: { ...prev.achievementsSection, subtitle: val },
+                }))
+              }
+            />
           </div>
+
+          <div className="nitek-achievements-stack">
+            {(achievementsSection.items || []).map((ach, achIdx) => {
+              const achImgSrc =
+                resolveCmsMedia(ach.mediaSlot, mediaMap, DEFAULT_MEDIA_ASSETS, ach.customSrc) ||
+                roboticsFinalsImg;
+              return (
+                <div key={ach.id || achIdx} className="nitek-achievement-top">
+                  <EditableImageSlot
+                    editMode={isEditMode}
+                    slotKey={ach.mediaSlot}
+                    isCustomized={Boolean(ach.mediaSlot && mediaMap[ach.mediaSlot])}
+                    busy={busyMediaSlot === ach.mediaSlot}
+                    label="Đổi ảnh thành tích"
+                    onUploadFile={handleUploadCmsMedia}
+                    onApplyUrl={handleApplyCmsMediaUrl}
+                    onReset={handleResetCmsMedia}
+                  >
+                    <ScrollParallaxMedia
+                      src={achImgSrc}
+                      alt={ach.imageAlt || ach.title}
+                      className="nitek-achievement-frame"
+                      parallaxPct={3.5}
+                      disableMotion={disableMotion}
+                    />
+                  </EditableImageSlot>
+
+                  <div className="nitek-achievement-copy">
+                    <EditableItemToolbar
+                      editMode={isEditMode}
+                      index={achIdx}
+                      total={(achievementsSection.items || []).length}
+                      onMoveUp={() =>
+                        setDraftContent((prev) => ({
+                          ...prev,
+                          achievementsSection: {
+                            ...prev.achievementsSection,
+                            items: reorderArray(prev.achievementsSection.items, achIdx, achIdx - 1),
+                          },
+                        }))
+                      }
+                      onMoveDown={() =>
+                        setDraftContent((prev) => ({
+                          ...prev,
+                          achievementsSection: {
+                            ...prev.achievementsSection,
+                            items: reorderArray(prev.achievementsSection.items, achIdx, achIdx + 1),
+                          },
+                        }))
+                      }
+                      onRemove={
+                        (achievementsSection.items || []).length > 1
+                          ? () =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                achievementsSection: {
+                                  ...prev.achievementsSection,
+                                  items: prev.achievementsSection.items.filter((_, i) => i !== achIdx),
+                                },
+                              }))
+                          : undefined
+                      }
+                    />
+                    <EditableText
+                      editMode={isEditMode}
+                      as="h3"
+                      className="nitek-achievement-subhead"
+                      value={ach.title}
+                      onChange={(val) =>
+                        setDraftContent((prev) => ({
+                          ...prev,
+                          achievementsSection: {
+                            ...prev.achievementsSection,
+                            items: prev.achievementsSection.items.map((item, i) =>
+                              i === achIdx ? { ...item, title: val } : item
+                            ),
+                          },
+                        }))
+                      }
+                    />
+                    <EditableText
+                      editMode={isEditMode}
+                      as="p"
+                      multiline
+                      rows={3}
+                      className="nitek-achievement-desc"
+                      value={ach.description}
+                      onChange={(val) =>
+                        setDraftContent((prev) => ({
+                          ...prev,
+                          achievementsSection: {
+                            ...prev.achievementsSection,
+                            items: prev.achievementsSection.items.map((item, i) =>
+                              i === achIdx ? { ...item, description: val } : item
+                            ),
+                          },
+                        }))
+                      }
+                    />
+                    <div className="nitek-achievement-teams">
+                      {(ach.badges || []).map((badge, bIdx) => (
+                        <span key={`${ach.id}-b-${bIdx}`} className="nitek-team-code">
+                          <EditableText
+                            editMode={isEditMode}
+                            as="span"
+                            value={badge}
+                            onChange={(val) =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                achievementsSection: {
+                                  ...prev.achievementsSection,
+                                  items: prev.achievementsSection.items.map((item, i) =>
+                                    i === achIdx
+                                      ? {
+                                          ...item,
+                                          badges: item.badges.map((b, bi) =>
+                                            bi === bIdx ? val : b
+                                          ),
+                                        }
+                                      : item
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                          {isEditMode && (
+                            <button
+                              type="button"
+                              className="nitek-cms-badge-del"
+                              aria-label="Xóa huy hiệu"
+                              onClick={() =>
+                                setDraftContent((prev) => ({
+                                  ...prev,
+                                  achievementsSection: {
+                                    ...prev.achievementsSection,
+                                    items: prev.achievementsSection.items.map((item, i) =>
+                                      i === achIdx
+                                        ? {
+                                            ...item,
+                                            badges: item.badges.filter((_, bi) => bi !== bIdx),
+                                          }
+                                        : item
+                                    ),
+                                  },
+                                }))
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                      {isEditMode && (
+                        <button
+                          type="button"
+                          className="nitek-cms-mini-btn"
+                          onClick={() =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              achievementsSection: {
+                                ...prev.achievementsSection,
+                                items: prev.achievementsSection.items.map((item, i) =>
+                                  i === achIdx
+                                    ? {
+                                        ...item,
+                                        badges: [...(item.badges || []), 'Đội / Giải thưởng mới'],
+                                      }
+                                    : item
+                                ),
+                              },
+                            }))
+                          }
+                        >
+                          <IconPlus size={12} /> Thêm nhãn
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {isEditMode && (
+            <div className="nitek-cms-section-add">
+              <button
+                type="button"
+                className="nitek-cms-add-btn nitek-cms-add-btn--navy"
+                onClick={() =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    achievementsSection: {
+                      ...prev.achievementsSection,
+                      items: [
+                        ...(prev.achievementsSection.items || []),
+                        {
+                          id: `ach-${Date.now()}`,
+                          mediaSlot: makeMediaSlotKey('achievement'),
+                          imageAlt: 'Thành tích CLB NITEK',
+                          title: 'Dấu ấn thành tích mới',
+                          description: 'Mô tả thành tích thi đấu hoặc giải thưởng mới của CLB NITEK.',
+                          badges: ['Giải thưởng mới'],
+                        },
+                      ],
+                    },
+                  }))
+                }
+              >
+                <IconPlus size={14} /> Thêm mục thành tích
+              </button>
+            </div>
+          )}
         </div>
       </motion.section>
 
@@ -2856,12 +3666,38 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-section-head">
-          <h2 id="nitek-honorees-heading" className="nitek-section-title">
-            Vinh danh <em>Gương mặt tiêu biểu</em>
-          </h2>
-          <p className="nitek-section-sub">
-            Tôn vinh những thành viên có đóng góp xuất sắc trong nghiên cứu kỹ thuật, thi đấu Robotics và hoạt động phong trào của CLB{'\u00A0'}NITEK.
-          </p>
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-honorees-heading"
+            className="nitek-section-title"
+            main={honoreesSection.headingMain}
+            accent={honoreesSection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                honoreesSection: { ...prev.honoreesSection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                honoreesSection: { ...prev.honoreesSection, headingAccent: val },
+              }))
+            }
+          />
+          <EditableText
+            editMode={isEditMode}
+            as="p"
+            multiline
+            className="nitek-section-sub"
+            value={honoreesSection.subtitle}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                honoreesSection: { ...prev.honoreesSection, subtitle: val },
+              }))
+            }
+          />
         </div>
 
         {honorees.length > 0 ? (
@@ -2913,7 +3749,7 @@ export default function NitekClubLanding({
                   </div>
                 )}
 
-                {isAdminOrReception && (
+                {isEditMode && (
                   <div className="nitek-honoree-edit-box">
                     <input
                       type="text"
@@ -2976,11 +3812,22 @@ export default function NitekClubLanding({
           </div>
         ) : (
           <div className="nitek-honorees-empty">
-            Chuyên mục cập nhật poster vinh danh các cá nhân tiêu biểu theo từng đợt hoạt động của CLB{'\u00A0'}NITEK.
+            <EditableText
+              editMode={isEditMode}
+              as="span"
+              multiline
+              value={honoreesSection.emptyText}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  honoreesSection: { ...prev.honoreesSection, emptyText: val },
+                }))
+              }
+            />
           </div>
         )}
 
-        {isAdminOrReception && (
+        {isEditMode && (
           <div className="nitek-honorees-admin">
             <input
               ref={honoreeFileInputRef}
@@ -3071,47 +3918,209 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-section-head">
-          <h2 id="nitek-gallery-heading" className="nitek-section-title">
-            Tư liệu thực tế tại <em>Phòng STEM &amp; Workshop</em>
-          </h2>
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-gallery-heading"
+            className="nitek-section-title"
+            main={gallerySection.headingMain}
+            accent={gallerySection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                gallerySection: { ...prev.gallerySection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                gallerySection: { ...prev.gallerySection, headingAccent: val },
+              }))
+            }
+          />
           <div className="nitek-gallery-lead">
-            <p className="nitek-section-sub" style={{ justifySelf: 'start' }}>
-              Khoảnh khắc giảng dạy, lắp ráp và thi đấu lưu lại từ Fanpage chính thức CLB Robotics &amp; IoT NITEK. Bấm vào từng khung hình để xem chú thích chi{'\u00A0'}tiết.
-            </p>
-            <a
-              href={FANPAGE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="nitek-btn-link"
-            >
-              <IconFacebook size={15} color="var(--nitek-blue-ink)" /> Xem toàn bộ trên Fanpage NITEK <IconArrowUpRight size={14} />
-            </a>
+            <EditableText
+              editMode={isEditMode}
+              as="p"
+              multiline
+              className="nitek-section-sub"
+              style={{ justifySelf: 'start' }}
+              value={gallerySection.subtitle}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  gallerySection: { ...prev.gallerySection, subtitle: val },
+                }))
+              }
+            />
+            {isEditMode ? (
+              <EditableText
+                editMode
+                value={gallerySection.fanpageLinkLabel}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    gallerySection: { ...prev.gallerySection, fanpageLinkLabel: val },
+                  }))
+                }
+                className="nitek-btn-link"
+              />
+            ) : (
+              <a
+                href={globalInfo.fanpageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nitek-btn-link"
+              >
+                <IconFacebook size={15} color="var(--nitek-blue-ink)" /> {gallerySection.fanpageLinkLabel} <IconArrowUpRight size={14} />
+              </a>
+            )}
           </div>
         </div>
 
         <div className="nitek-contact-sheet">
-          {GALLERY_ITEMS.map((item, idx) => (
-            <motion.button
-              key={item.id}
-              type="button"
-              onClick={() => setLightboxState({ items: GALLERY_ITEMS, index: idx })}
-              className={`nitek-sheet-frame nitek-sheet-frame--${idx + 1}`}
-              aria-label={`Phóng to ảnh: ${item.title}`}
-              initial={prefersReduced ? false : { opacity: 0, y: 12 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.12 }}
-              transition={{ duration: 0.48, delay: Math.min(idx * 0.045, 0.2), ease: EASE_SETTLE }}
-              whileTap={prefersReduced ? undefined : { scale: 0.99 }}
+          {resolvedGalleryItems.map((item, idx) => (
+            <div
+              key={item.id || idx}
+              className={`nitek-sheet-cell nitek-sheet-frame--${(idx % 6) + 1} ${isEditMode ? 'is-editing' : ''}`.trim()}
             >
-              <img
-                src={item.src}
-                alt={item.alt}
-                className="nitek-sheet-img"
-                loading="lazy"
-              />
-            </motion.button>
+              <EditableImageSlot
+                editMode={isEditMode}
+                slotKey={item.mediaSlot}
+                isCustomized={Boolean(item.mediaSlot && mediaMap[item.mediaSlot])}
+                busy={busyMediaSlot === item.mediaSlot}
+                label="Đổi ảnh"
+                compact
+                onUploadFile={handleUploadCmsMedia}
+                onApplyUrl={handleApplyCmsMediaUrl}
+                onReset={handleResetCmsMedia}
+                className="nitek-cms-sheet-media-wrap"
+              >
+                <motion.button
+                  type="button"
+                  onClick={() => {
+                    if (!isEditMode) {
+                      setLightboxState({ items: resolvedGalleryItems, index: idx });
+                    }
+                  }}
+                  className="nitek-sheet-frame"
+                  aria-label={`Phóng to ảnh: ${item.title}`}
+                  initial={disableMotion ? false : { opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  transition={{ duration: 0.48, delay: Math.min(idx * 0.045, 0.2), ease: EASE_SETTLE }}
+                  whileTap={disableMotion ? undefined : { scale: 0.99 }}
+                >
+                  <img
+                    src={item.src || workshopCertificatesImg}
+                    alt={item.alt || item.title}
+                    className="nitek-sheet-img"
+                    loading="lazy"
+                  />
+                </motion.button>
+              </EditableImageSlot>
+
+              {isEditMode && (
+                <div className="nitek-cms-gallery-edit-meta">
+                  <EditableItemToolbar
+                    editMode
+                    horizontal
+                    index={idx}
+                    total={resolvedGalleryItems.length}
+                    onMoveUp={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        gallerySection: {
+                          ...prev.gallerySection,
+                          items: reorderArray(prev.gallerySection.items, idx, idx - 1),
+                        },
+                      }))
+                    }
+                    onMoveDown={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        gallerySection: {
+                          ...prev.gallerySection,
+                          items: reorderArray(prev.gallerySection.items, idx, idx + 1),
+                        },
+                      }))
+                    }
+                    onRemove={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        gallerySection: {
+                          ...prev.gallerySection,
+                          items: prev.gallerySection.items.filter((_, i) => i !== idx),
+                        },
+                      }))
+                    }
+                  />
+                  <EditableText
+                    editMode
+                    value={item.title}
+                    placeholder="Tiêu đề khi mở ảnh..."
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        gallerySection: {
+                          ...prev.gallerySection,
+                          items: prev.gallerySection.items.map((g, gi) =>
+                            gi === idx ? { ...g, title: val, alt: val } : g
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                  <EditableText
+                    editMode
+                    value={item.caption}
+                    placeholder="Chú thích ảnh..."
+                    onChange={(val) =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        gallerySection: {
+                          ...prev.gallerySection,
+                          items: prev.gallerySection.items.map((g, gi) =>
+                            gi === idx ? { ...g, caption: val } : g
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              )}
+            </div>
           ))}
         </div>
+
+        {isEditMode && (
+          <div className="nitek-cms-section-add">
+            <button
+              type="button"
+              className="nitek-cms-add-btn"
+              onClick={() =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  gallerySection: {
+                    ...prev.gallerySection,
+                    items: [
+                      ...(prev.gallerySection.items || []),
+                      {
+                        id: `gal-${Date.now()}`,
+                        mediaSlot: makeMediaSlotKey('gallery'),
+                        context: 'Hoạt động CLB · Phòng STEM',
+                        title: 'Ảnh tư liệu mới',
+                        caption: 'Chú thích hoạt động CLB Robotics & IoT NITEK.',
+                        alt: 'Ảnh tư liệu CLB NITEK',
+                      },
+                    ],
+                  },
+                }))
+              }
+            >
+              <IconPlus size={14} /> Thêm khung ảnh tư liệu
+            </button>
+          </div>
+        )}
       </motion.section>
 
       {/* ORGANIZATION STRUCTURE (Ban Cố vấn, Ban Chủ nhiệm & 3 Departments) */}
@@ -3122,45 +4131,228 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-section-head">
-          <h2 id="nitek-team-heading" className="nitek-section-title">
-            Ban Cố vấn, Ban Chủ nhiệm &amp; <em>Cơ cấu tổ chức</em>
-          </h2>
-          <p className="nitek-section-sub">
-            Định hướng bởi thầy cô Ban Cố vấn, dẫn dắt bởi Ban Chủ nhiệm nhiệm kỳ 2025–2026 và vận hành qua 3 ban chuyên{'\u00A0'}trách.
-          </p>
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-team-heading"
+            className="nitek-section-title"
+            main={teamSection.headingMain}
+            accent={teamSection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                teamSection: { ...prev.teamSection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                teamSection: { ...prev.teamSection, headingAccent: val },
+              }))
+            }
+          />
+          <EditableText
+            editMode={isEditMode}
+            as="p"
+            multiline
+            className="nitek-section-sub"
+            value={teamSection.subtitle}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                teamSection: { ...prev.teamSection, subtitle: val },
+              }))
+            }
+          />
         </div>
 
         <div className="nitek-org-stack">
           {/* Tier A: Ban Cố vấn */}
           <div>
             <div className="nitek-advisory-split">
-              <button
-                type="button"
-                className="nitek-advisory-poster-btn"
-                onClick={() => setLightboxState({ items: ADVISORY_LIGHTBOX_ITEMS, index: 0 })}
-                aria-label="Phóng to ảnh Ban Cố vấn CLB NITEK"
+              <EditableImageSlot
+                editMode={isEditMode}
+                slotKey={teamSection.advisory?.mediaSlot}
+                isCustomized={Boolean(
+                  teamSection.advisory?.mediaSlot && mediaMap[teamSection.advisory.mediaSlot]
+                )}
+                busy={busyMediaSlot === teamSection.advisory?.mediaSlot}
+                label="Đổi ảnh Ban Cố vấn"
+                onUploadFile={handleUploadCmsMedia}
+                onApplyUrl={handleApplyCmsMediaUrl}
+                onReset={handleResetCmsMedia}
               >
-                <img
-                  src={ADVISORY_BOARD.poster}
-                  alt={ADVISORY_BOARD.posterAlt}
-                  loading="lazy"
-                />
-              </button>
+                <button
+                  type="button"
+                  className="nitek-advisory-poster-btn"
+                  onClick={() => {
+                    if (!isEditMode) {
+                      setLightboxState({ items: advisoryLightboxItems, index: 0 });
+                    }
+                  }}
+                  aria-label="Phóng to ảnh Ban Cố vấn CLB NITEK"
+                >
+                  <img
+                    src={advisoryPosterSrc || banCoVanImg}
+                    alt={teamSection.advisory?.posterAlt || teamSection.advisory?.title}
+                    loading="lazy"
+                  />
+                </button>
+              </EditableImageSlot>
 
               <div className="nitek-advisory-body">
-                <h3 className="nitek-tier-title">{ADVISORY_BOARD.title}</h3>
-                <p className="nitek-advisory-desc">{ADVISORY_BOARD.description}</p>
+                <EditableText
+                  editMode={isEditMode}
+                  as="h3"
+                  className="nitek-tier-title"
+                  value={teamSection.advisory?.title}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      teamSection: {
+                        ...prev.teamSection,
+                        advisory: { ...prev.teamSection.advisory, title: val },
+                      },
+                    }))
+                  }
+                />
+                <EditableText
+                  editMode={isEditMode}
+                  as="p"
+                  multiline
+                  className="nitek-advisory-desc"
+                  value={teamSection.advisory?.description}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      teamSection: {
+                        ...prev.teamSection,
+                        advisory: { ...prev.teamSection.advisory, description: val },
+                      },
+                    }))
+                  }
+                />
 
                 <div className="nitek-advisory-list">
-                  {ADVISORY_BOARD.members.map((advisor) => (
-                    <div key={advisor.name} className="nitek-advisory-row">
-                      <div>
-                        <div className="nitek-advisory-name">{advisor.name}</div>
-                        <div className="nitek-advisory-detail">{advisor.detail}</div>
+                  {(teamSection.advisory?.members || []).map((advisor, advIdx) => (
+                    <div key={advisor.id || advIdx} className="nitek-advisory-row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <EditableText
+                          editMode={isEditMode}
+                          as="div"
+                          className="nitek-advisory-name"
+                          value={advisor.name}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              teamSection: {
+                                ...prev.teamSection,
+                                advisory: {
+                                  ...prev.teamSection.advisory,
+                                  members: prev.teamSection.advisory.members.map((m, mi) =>
+                                    mi === advIdx ? { ...m, name: val } : m
+                                  ),
+                                },
+                              },
+                            }))
+                          }
+                        />
+                        <EditableText
+                          editMode={isEditMode}
+                          as="div"
+                          className="nitek-advisory-detail"
+                          value={advisor.detail}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              teamSection: {
+                                ...prev.teamSection,
+                                advisory: {
+                                  ...prev.teamSection.advisory,
+                                  members: prev.teamSection.advisory.members.map((m, mi) =>
+                                    mi === advIdx ? { ...m, detail: val } : m
+                                  ),
+                                },
+                              },
+                            }))
+                          }
+                        />
                       </div>
-                      <span className="nitek-role-note">{advisor.role}</span>
+                      <div className="nitek-cms-spec-val-wrap">
+                        <EditableText
+                          editMode={isEditMode}
+                          as="span"
+                          className="nitek-role-note"
+                          value={advisor.role}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              teamSection: {
+                                ...prev.teamSection,
+                                advisory: {
+                                  ...prev.teamSection.advisory,
+                                  members: prev.teamSection.advisory.members.map((m, mi) =>
+                                    mi === advIdx ? { ...m, role: val } : m
+                                  ),
+                                },
+                              },
+                            }))
+                          }
+                        />
+                        {isEditMode && (
+                          <button
+                            type="button"
+                            className="nitek-cms-mini-btn nitek-cms-mini-btn--danger"
+                            aria-label="Xóa cố vấn"
+                            onClick={() =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                teamSection: {
+                                  ...prev.teamSection,
+                                  advisory: {
+                                    ...prev.teamSection.advisory,
+                                    members: prev.teamSection.advisory.members.filter(
+                                      (_, mi) => mi !== advIdx
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                          >
+                            <IconX size={11} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
+                  {isEditMode && (
+                    <button
+                      type="button"
+                      className="nitek-cms-mini-btn"
+                      style={{ marginTop: 8, width: 'fit-content' }}
+                      onClick={() =>
+                        setDraftContent((prev) => ({
+                          ...prev,
+                          teamSection: {
+                            ...prev.teamSection,
+                            advisory: {
+                              ...prev.teamSection.advisory,
+                              members: [
+                                ...(prev.teamSection.advisory.members || []),
+                                {
+                                  id: `adv-${Date.now()}`,
+                                  name: 'Thầy / Cô mới',
+                                  role: 'Cố vấn CLB',
+                                  detail: 'Đồng hành chuyên môn CLB NITEK',
+                                },
+                              ],
+                            },
+                          },
+                        }))
+                      }
+                    >
+                      <IconPlus size={12} /> Thêm thầy/cô cố vấn
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -3169,125 +4361,559 @@ export default function NitekClubLanding({
           {/* Tier B: Ban Chủ nhiệm (Nhiệm kỳ 2025-2026) */}
           <div>
             <div className="nitek-tier-head">
-              <h3 className="nitek-tier-title">Ban Chủ nhiệm nhiệm kỳ 2025–2026</h3>
-              <span className="nitek-tier-sub">Bốn gương mặt nòng cốt điều phối hoạt động và kỹ thuật CLB</span>
+              <EditableText
+                editMode={isEditMode}
+                as="h3"
+                className="nitek-tier-title"
+                value={teamSection.executiveHeading}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    teamSection: { ...prev.teamSection, executiveHeading: val },
+                  }))
+                }
+              />
+              <EditableText
+                editMode={isEditMode}
+                as="span"
+                className="nitek-tier-sub"
+                value={teamSection.executiveSub}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    teamSection: { ...prev.teamSection, executiveSub: val },
+                  }))
+                }
+              />
             </div>
 
             <div className="nitek-exec-grid">
-              {EXECUTIVE_BOARD.map((leader, idx) => (
-                <motion.button
-                  key={leader.id}
-                  type="button"
-                  onClick={() => setLightboxState({ items: EXECUTIVE_LIGHTBOX_ITEMS, index: idx })}
-                  className="nitek-leader-card"
-                  aria-label={`Phóng to ảnh ${leader.role} ${leader.name}`}
-                  initial={prefersReduced ? false : { opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.12 }}
-                  transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.22), ease: EASE_SETTLE }}
-                  whileTap={prefersReduced ? undefined : { scale: 0.99 }}
-                >
-                  <div className="nitek-leader-media">
-                    <img
-                      src={leader.src}
-                      alt={leader.alt}
-                      className="nitek-leader-img"
-                      loading="lazy"
-                    />
-                  </div>
-                  <div className="nitek-leader-meta">
-                    <div className="nitek-leader-name">{leader.name}</div>
-                    <div className={`nitek-leader-role ${leader.isPresident ? 'is-president' : ''}`}>
-                      {leader.role} · {leader.detail}
-                    </div>
-                  </div>
-                </motion.button>
+              {resolvedExecutiveBoard.map((leader, idx) => (
+                <div key={leader.id || idx} className="nitek-cms-leader-wrap">
+                  <EditableImageSlot
+                    editMode={isEditMode}
+                    slotKey={leader.mediaSlot}
+                    isCustomized={Boolean(leader.mediaSlot && mediaMap[leader.mediaSlot])}
+                    busy={busyMediaSlot === leader.mediaSlot}
+                    label="Đổi ảnh"
+                    compact
+                    onUploadFile={handleUploadCmsMedia}
+                    onApplyUrl={handleApplyCmsMediaUrl}
+                    onReset={handleResetCmsMedia}
+                  >
+                    <motion.div
+                      role={isEditMode ? undefined : 'button'}
+                      tabIndex={isEditMode ? undefined : 0}
+                      onClick={() => {
+                        if (!isEditMode) {
+                          setLightboxState({ items: executiveLightboxItems, index: idx });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!isEditMode && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          setLightboxState({ items: executiveLightboxItems, index: idx });
+                        }
+                      }}
+                      className="nitek-leader-card"
+                      aria-label={isEditMode ? undefined : `Phóng to ảnh ${leader.role} ${leader.name}`}
+                      initial={disableMotion ? false : { opacity: 0, y: 14 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.12 }}
+                      transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.22), ease: EASE_SETTLE }}
+                      whileTap={disableMotion ? undefined : { scale: 0.99 }}
+                    >
+                      <div className="nitek-leader-media">
+                        <img
+                          src={leader.src || hoLeHoangMinhImg}
+                          alt={leader.alt || leader.name}
+                          className="nitek-leader-img"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className="nitek-leader-meta">
+                        <EditableText
+                          editMode={isEditMode}
+                          as="div"
+                          className="nitek-leader-name"
+                          value={leader.name}
+                          onChange={(val) =>
+                            setDraftContent((prev) => ({
+                              ...prev,
+                              teamSection: {
+                                ...prev.teamSection,
+                                executiveMembers: prev.teamSection.executiveMembers.map((l, li) =>
+                                  li === idx ? { ...l, name: val, alt: val } : l
+                                ),
+                              },
+                            }))
+                          }
+                        />
+                        {isEditMode ? (
+                          <div className="nitek-cms-leader-fields" onClick={(e) => e.stopPropagation()}>
+                            <EditableText
+                              editMode
+                              value={leader.role}
+                              placeholder="Chức vụ..."
+                              onChange={(val) =>
+                                setDraftContent((prev) => ({
+                                  ...prev,
+                                  teamSection: {
+                                    ...prev.teamSection,
+                                    executiveMembers: prev.teamSection.executiveMembers.map((l, li) =>
+                                      li === idx ? { ...l, role: val } : l
+                                    ),
+                                  },
+                                }))
+                              }
+                            />
+                            <EditableText
+                              editMode
+                              value={leader.detail}
+                              placeholder="Phụ trách / Lớp..."
+                              onChange={(val) =>
+                                setDraftContent((prev) => ({
+                                  ...prev,
+                                  teamSection: {
+                                    ...prev.teamSection,
+                                    executiveMembers: prev.teamSection.executiveMembers.map((l, li) =>
+                                      li === idx ? { ...l, detail: val } : l
+                                    ),
+                                  },
+                                }))
+                              }
+                            />
+                          </div>
+                        ) : (
+                          <div className={`nitek-leader-role ${leader.isPresident ? 'is-president' : ''}`}>
+                            {leader.role} · {leader.detail}
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  </EditableImageSlot>
+
+                  <EditableItemToolbar
+                    editMode={isEditMode}
+                    horizontal
+                    index={idx}
+                    total={resolvedExecutiveBoard.length}
+                    onMoveUp={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        teamSection: {
+                          ...prev.teamSection,
+                          executiveMembers: reorderArray(
+                            prev.teamSection.executiveMembers,
+                            idx,
+                            idx - 1
+                          ),
+                        },
+                      }))
+                    }
+                    onMoveDown={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        teamSection: {
+                          ...prev.teamSection,
+                          executiveMembers: reorderArray(
+                            prev.teamSection.executiveMembers,
+                            idx,
+                            idx + 1
+                          ),
+                        },
+                      }))
+                    }
+                    onRemove={() =>
+                      setDraftContent((prev) => ({
+                        ...prev,
+                        teamSection: {
+                          ...prev.teamSection,
+                          executiveMembers: prev.teamSection.executiveMembers.filter(
+                            (_, li) => li !== idx
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                </div>
               ))}
             </div>
+
+            {isEditMode && (
+              <div className="nitek-cms-section-add">
+                <button
+                  type="button"
+                  className="nitek-cms-add-btn"
+                  onClick={() =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      teamSection: {
+                        ...prev.teamSection,
+                        executiveMembers: [
+                          ...(prev.teamSection.executiveMembers || []),
+                          {
+                            id: `exec-${Date.now()}`,
+                            mediaSlot: makeMediaSlotKey('exec'),
+                            name: 'Thành viên Ban Chủ nhiệm',
+                            role: 'Phó Chủ nhiệm',
+                            isPresident: false,
+                            term: 'Nhiệm kỳ 2025–2026',
+                            detail: 'Phụ trách chuyên môn',
+                            alt: 'Thành viên Ban Chủ nhiệm CLB NITEK',
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  <IconPlus size={14} /> Thêm thành viên Ban Chủ nhiệm
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Tier C: 3 Ban chuyên trách */}
           <div>
             <div className="nitek-tier-head nitek-tier-head--flush nitek-tier-head--prominent">
-              <h3 className="nitek-tier-title">Ba ban chuyên trách</h3>
-              <span className="nitek-tier-sub">Nghiên cứu kỹ thuật, hậu cần thiết bị và truyền thông</span>
+              <EditableText
+                editMode={isEditMode}
+                as="h3"
+                className="nitek-tier-title"
+                value={teamSection.departmentsHeading}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    teamSection: { ...prev.teamSection, departmentsHeading: val },
+                  }))
+                }
+              />
+              <EditableText
+                editMode={isEditMode}
+                as="span"
+                className="nitek-tier-sub"
+                value={teamSection.departmentsSub}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    teamSection: { ...prev.teamSection, departmentsSub: val },
+                  }))
+                }
+              />
             </div>
 
             <div className="nitek-dept-ledger">
-              {DEPARTMENTS.map((dept) => {
-                const isOpen = openDeptCode === dept.code;
+              {(teamSection.departments || []).map((dept, deptIdx) => {
+                const isOpen = isEditMode || openDeptCode === dept.code;
                 const panelId = `nitek-dept-panel-${dept.code}`;
                 return (
                   <div
-                    key={dept.code}
+                    key={dept.code || deptIdx}
                     className={`nitek-dept-row ${isOpen ? 'is-open' : ''}`}
                   >
-                    <button
-                      type="button"
+                    <div
+                      role={isEditMode ? undefined : 'button'}
+                      tabIndex={isEditMode ? undefined : 0}
                       className="nitek-dept-trigger"
                       aria-expanded={isOpen}
                       aria-controls={panelId}
-                      onClick={() =>
-                        setOpenDeptCode((prev) => (prev === dept.code ? null : dept.code))
-                      }
+                      onClick={() => {
+                        if (!isEditMode) {
+                          setOpenDeptCode((prev) => (prev === dept.code ? null : dept.code));
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!isEditMode && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          setOpenDeptCode((prev) => (prev === dept.code ? null : dept.code));
+                        }
+                      }}
                     >
-                      <span className="nitek-dept-name">{dept.name}</span>
-                      <span className="nitek-dept-scope">{dept.summary}</span>
+                      <EditableText
+                        editMode={isEditMode}
+                        as="span"
+                        className="nitek-dept-name"
+                        value={dept.name}
+                        onChange={(val) =>
+                          setDraftContent((prev) => ({
+                            ...prev,
+                            teamSection: {
+                              ...prev.teamSection,
+                              departments: prev.teamSection.departments.map((d, di) =>
+                                di === deptIdx ? { ...d, name: val } : d
+                              ),
+                            },
+                          }))
+                        }
+                      />
+                      <EditableText
+                        editMode={isEditMode}
+                        as="span"
+                        className="nitek-dept-scope"
+                        value={dept.summary}
+                        onChange={(val) =>
+                          setDraftContent((prev) => ({
+                            ...prev,
+                            teamSection: {
+                              ...prev.teamSection,
+                              departments: prev.teamSection.departments.map((d, di) =>
+                                di === deptIdx ? { ...d, summary: val } : d
+                              ),
+                            },
+                          }))
+                        }
+                      />
                       <span className="nitek-dept-meta">
-                        <span className="nitek-dept-lead">Trưởng ban: {dept.lead}</span>
-                        <span className="nitek-dept-toggle">
-                          {isOpen ? (
-                            <>
-                              Thu gọn <IconChevronUp size={14} />
-                            </>
-                          ) : (
-                            <>
-                              Nhân sự <IconChevronDown size={14} />
-                            </>
-                          )}
+                        <span className="nitek-dept-lead">
+                          Trưởng ban:{' '}
+                          <EditableText
+                            editMode={isEditMode}
+                            as="span"
+                            value={dept.lead}
+                            onChange={(val) =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                teamSection: {
+                                  ...prev.teamSection,
+                                  departments: prev.teamSection.departments.map((d, di) =>
+                                    di === deptIdx ? { ...d, lead: val } : d
+                                  ),
+                                },
+                              }))
+                            }
+                          />
                         </span>
+                        {isEditMode ? (
+                          <EditableItemToolbar
+                            editMode
+                            index={deptIdx}
+                            total={(teamSection.departments || []).length}
+                            onMoveUp={() =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                teamSection: {
+                                  ...prev.teamSection,
+                                  departments: reorderArray(
+                                    prev.teamSection.departments,
+                                    deptIdx,
+                                    deptIdx - 1
+                                  ),
+                                },
+                              }))
+                            }
+                            onMoveDown={() =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                teamSection: {
+                                  ...prev.teamSection,
+                                  departments: reorderArray(
+                                    prev.teamSection.departments,
+                                    deptIdx,
+                                    deptIdx + 1
+                                  ),
+                                },
+                              }))
+                            }
+                            onRemove={() =>
+                              setDraftContent((prev) => ({
+                                ...prev,
+                                teamSection: {
+                                  ...prev.teamSection,
+                                  departments: prev.teamSection.departments.filter(
+                                    (_, di) => di !== deptIdx
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        ) : (
+                          <span className="nitek-dept-toggle">
+                            {isOpen ? (
+                              <>
+                                Thu gọn <IconChevronUp size={14} />
+                              </>
+                            ) : (
+                              <>
+                                Nhân sự <IconChevronDown size={14} />
+                              </>
+                            )}
+                          </span>
+                        )}
                       </span>
-                    </button>
+                    </div>
 
                     <AnimatePresence initial={false}>
                       {isOpen && (
                         <motion.div
                           id={panelId}
                           className="nitek-dept-detail"
-                          initial={prefersReduced ? false : { height: 0, opacity: 0 }}
+                          initial={disableMotion ? false : { height: 0, opacity: 0 }}
                           animate={{ height: 'auto', opacity: 1 }}
-                          exit={prefersReduced ? undefined : { height: 0, opacity: 0 }}
+                          exit={disableMotion ? undefined : { height: 0, opacity: 0 }}
                           transition={{ duration: 0.24, ease: EASE_OUT }}
                         >
                           <div
                             className={`nitek-dept-detail-inner ${
-                              dept.groups.length > 1 ? 'is-multi' : 'is-single'
+                              (dept.groups || []).length > 1 || isEditMode ? 'is-multi' : 'is-single'
                             }`}
                           >
-                            {dept.groups.length > 1 ? (
-                              dept.groups.map((g) => (
-                                <div key={g.label} className="nitek-dept-subcol">
-                                  <span className="nitek-dept-group-title">{g.label}</span>
-                                  <span className="nitek-dept-group-sub">
-                                    {g.lead ? (
-                                      <>
-                                        Trưởng: <strong>{g.lead}</strong> · {g.members}
-                                      </>
-                                    ) : (
-                                      g.members
-                                    )}
-                                  </span>
+                            {(dept.groups || []).length > 1 || isEditMode ? (
+                              (dept.groups || []).map((g, gIdx) => (
+                                <div key={g.id || gIdx} className="nitek-dept-subcol">
+                                  <EditableText
+                                    editMode={isEditMode}
+                                    as="span"
+                                    className="nitek-dept-group-title"
+                                    value={g.label}
+                                    placeholder="Tên nhóm / tiểu ban"
+                                    onChange={(val) =>
+                                      setDraftContent((prev) => ({
+                                        ...prev,
+                                        teamSection: {
+                                          ...prev.teamSection,
+                                          departments: prev.teamSection.departments.map((d, di) =>
+                                            di === deptIdx
+                                              ? {
+                                                  ...d,
+                                                  groups: d.groups.map((gr, gi) =>
+                                                    gi === gIdx ? { ...gr, label: val } : gr
+                                                  ),
+                                                }
+                                              : d
+                                          ),
+                                        },
+                                      }))
+                                    }
+                                  />
+                                  {isEditMode ? (
+                                    <div className="nitek-cms-leader-fields">
+                                      <EditableText
+                                        editMode
+                                        value={g.lead || ''}
+                                        placeholder="Trưởng tiểu ban (để trống nếu không có)"
+                                        onChange={(val) =>
+                                          setDraftContent((prev) => ({
+                                            ...prev,
+                                            teamSection: {
+                                              ...prev.teamSection,
+                                              departments: prev.teamSection.departments.map((d, di) =>
+                                                di === deptIdx
+                                                  ? {
+                                                      ...d,
+                                                      groups: d.groups.map((gr, gi) =>
+                                                        gi === gIdx ? { ...gr, lead: val } : gr
+                                                      ),
+                                                    }
+                                                  : d
+                                              ),
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      <EditableText
+                                        editMode
+                                        value={g.members || ''}
+                                        placeholder="Danh sách thành viên..."
+                                        onChange={(val) =>
+                                          setDraftContent((prev) => ({
+                                            ...prev,
+                                            teamSection: {
+                                              ...prev.teamSection,
+                                              departments: prev.teamSection.departments.map((d, di) =>
+                                                di === deptIdx
+                                                  ? {
+                                                      ...d,
+                                                      groups: d.groups.map((gr, gi) =>
+                                                        gi === gIdx ? { ...gr, members: val } : gr
+                                                      ),
+                                                    }
+                                                  : d
+                                              ),
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      {(dept.groups || []).length > 1 && (
+                                        <button
+                                          type="button"
+                                          className="nitek-cms-mini-btn nitek-cms-mini-btn--danger"
+                                          onClick={() =>
+                                            setDraftContent((prev) => ({
+                                              ...prev,
+                                              teamSection: {
+                                                ...prev.teamSection,
+                                                departments: prev.teamSection.departments.map((d, di) =>
+                                                  di === deptIdx
+                                                    ? {
+                                                        ...d,
+                                                        groups: d.groups.filter((_, gi) => gi !== gIdx),
+                                                      }
+                                                    : d
+                                                ),
+                                              },
+                                            }))
+                                          }
+                                        >
+                                          <IconTrash size={11} /> Xóa nhóm
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="nitek-dept-group-sub">
+                                      {g.lead ? (
+                                        <>
+                                          Trưởng: <strong>{g.lead}</strong> · {g.members}
+                                        </>
+                                      ) : (
+                                        g.members
+                                      )}
+                                    </span>
+                                  )}
                                 </div>
                               ))
                             ) : (
                               <>
                                 <span className="nitek-dept-group-label">
-                                  {dept.groups[0].label}
+                                  {dept.groups[0]?.label}
                                 </span>
                                 <span className="nitek-dept-group-members">
-                                  {dept.groups[0].members}
+                                  {dept.groups[0]?.members}
                                 </span>
                               </>
+                            )}
+                            {isEditMode && (
+                              <div className="nitek-dept-subcol">
+                                <button
+                                  type="button"
+                                  className="nitek-cms-mini-btn"
+                                  onClick={() =>
+                                    setDraftContent((prev) => ({
+                                      ...prev,
+                                      teamSection: {
+                                        ...prev.teamSection,
+                                        departments: prev.teamSection.departments.map((d, di) =>
+                                          di === deptIdx
+                                            ? {
+                                                ...d,
+                                                groups: [
+                                                  ...(d.groups || []),
+                                                  {
+                                                    id: `grp-${Date.now()}`,
+                                                    label: 'Tiểu ban mới',
+                                                    lead: '',
+                                                    members: 'Thành viên 1 · Thành viên 2',
+                                                  },
+                                                ],
+                                              }
+                                            : d
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                >
+                                  <IconPlus size={12} /> Thêm tiểu ban / nhóm
+                                </button>
+                              </div>
                             )}
                           </div>
                         </motion.div>
@@ -3297,6 +4923,42 @@ export default function NitekClubLanding({
                 );
               })}
             </div>
+
+            {isEditMode && (
+              <div className="nitek-cms-section-add">
+                <button
+                  type="button"
+                  className="nitek-cms-add-btn"
+                  onClick={() =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      teamSection: {
+                        ...prev.teamSection,
+                        departments: [
+                          ...(prev.teamSection.departments || []),
+                          {
+                            code: `DEPT-${Date.now()}`,
+                            name: 'Ban mới',
+                            lead: 'Trưởng ban',
+                            summary: 'Mô tả chức năng nhiệm vụ của ban',
+                            groups: [
+                              {
+                                id: `grp-${Date.now()}`,
+                                label: 'Thành viên',
+                                lead: '',
+                                members: 'Danh sách thành viên',
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  <IconPlus size={14} /> Thêm ban chuyên trách
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </motion.section>
@@ -3310,23 +4972,84 @@ export default function NitekClubLanding({
       >
         <div className="nitek-cert-split">
           <div>
-            <h2 id="nitek-cert-heading" className="nitek-section-title" style={{ marginBottom: 14 }}>
-              Tra cứu &amp; Xác thực <em>Chứng nhận Điện tử</em>
-            </h2>
-            <p className="nitek-section-sub" style={{ justifySelf: 'start', marginBottom: 18 }}>
-              Nhập mã chứng nhận (ví dụ <code style={{ fontFamily: 'var(--font-mono)' }}>N26-UTP1-5EEG</code>) hoặc họ và tên người nhận để đối chiếu trực tiếp với{' '}
-              {certStats.validCount > 0
-                ? `${certStats.validCount} chứng nhận hợp lệ trong cơ sở dữ liệu NITEK.`
-                : 'cơ sở dữ liệu NITEK.'}
-            </p>
-            <button
-              type="button"
-              className="nitek-btn-outline"
-              onClick={() => handleCertSearch('N26-UTP1-5EEG')}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, minHeight: 40, padding: '8px 14px' }}
-            >
-              Thử mã mẫu: N26-UTP1-5EEG
-            </button>
+            <EditableSplitHeading
+              editMode={isEditMode}
+              id="nitek-cert-heading"
+              className="nitek-section-title"
+              style={{ marginBottom: 14 }}
+              main={certificatesSection.headingMain}
+              accent={certificatesSection.headingAccent}
+              onChangeMain={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  certificatesSection: { ...prev.certificatesSection, headingMain: val },
+                }))
+              }
+              onChangeAccent={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  certificatesSection: { ...prev.certificatesSection, headingAccent: val },
+                }))
+              }
+            />
+            {isEditMode ? (
+              <EditableText
+                editMode
+                as="p"
+                multiline
+                className="nitek-section-sub"
+                style={{ justifySelf: 'start', marginBottom: 18 }}
+                value={certificatesSection.descriptionPrefix}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    certificatesSection: { ...prev.certificatesSection, descriptionPrefix: val },
+                  }))
+                }
+              />
+            ) : (
+              <p className="nitek-section-sub" style={{ justifySelf: 'start', marginBottom: 18 }}>
+                {certificatesSection.descriptionPrefix}{' '}
+                {certStats.validCount > 0
+                  ? `${certStats.validCount} chứng nhận hợp lệ trong cơ sở dữ liệu NITEK.`
+                  : 'cơ sở dữ liệu NITEK.'}
+              </p>
+            )}
+            {isEditMode ? (
+              <div className="nitek-cms-inline-cta">
+                <EditableText
+                  editMode
+                  value={certificatesSection.sampleBtnLabel}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      certificatesSection: { ...prev.certificatesSection, sampleBtnLabel: val },
+                    }))
+                  }
+                  placeholder="Nhãn nút mẫu"
+                />
+                <EditableText
+                  editMode
+                  value={certificatesSection.sampleCode}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      certificatesSection: { ...prev.certificatesSection, sampleCode: val },
+                    }))
+                  }
+                  placeholder="Mã mẫu (VD: N26-UTP1-5EEG)"
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="nitek-btn-outline"
+                onClick={() => handleCertSearch(certificatesSection.sampleCode || 'N26-UTP1-5EEG')}
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, minHeight: 40, padding: '8px 14px' }}
+              >
+                {certificatesSection.sampleBtnLabel} {certificatesSection.sampleCode}
+              </button>
+            )}
           </div>
 
           <div>
@@ -3342,7 +5065,7 @@ export default function NitekClubLanding({
                 id="input-cert-search"
                 type="text"
                 className="nitek-cert-input"
-                placeholder="Nhập mã chứng nhận (VD: N26-UTP1-5EEG) hoặc họ tên..."
+                placeholder={certificatesSection.inputPlaceholder}
                 value={certQuery}
                 onChange={(e) => setCertQuery(e.target.value)}
               />
@@ -3353,7 +5076,7 @@ export default function NitekClubLanding({
                 disabled={certLoading}
               >
                 {certLoading ? <span className="loading-spinner" /> : <IconSearch size={16} />}
-                {certLoading ? 'Đang xác thực...' : 'Xác thực ngay'}
+                {certLoading ? 'Đang xác thực...' : certificatesSection.submitBtnLabel}
               </button>
             </form>
 
@@ -3390,19 +5113,60 @@ export default function NitekClubLanding({
         {...revealMotion}
       >
         <div className="nitek-section-head">
-          <h2 id="nitek-members-heading" className="nitek-section-title">
-            Danh sách thành viên &amp; <em>Lịch sinh hoạt CLB</em>
-          </h2>
-          <p className="nitek-section-sub">
-            Thành viên CLB tra cứu điểm chuyên cần, gửi đơn xin báo vắng và lấy mã QR điểm danh cá{'\u00A0'}nhân.
-          </p>
+          <EditableSplitHeading
+            editMode={isEditMode}
+            id="nitek-members-heading"
+            className="nitek-section-title"
+            main={membersSection.headingMain}
+            accent={membersSection.headingAccent}
+            onChangeMain={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                membersSection: { ...prev.membersSection, headingMain: val },
+              }))
+            }
+            onChangeAccent={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                membersSection: { ...prev.membersSection, headingAccent: val },
+              }))
+            }
+          />
+          <EditableText
+            editMode={isEditMode}
+            as="p"
+            multiline
+            className="nitek-section-sub"
+            value={membersSection.subtitle}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                membersSection: { ...prev.membersSection, subtitle: val },
+              }))
+            }
+          />
         </div>
 
         {/* Next / Active Club Session Card */}
         <div className="nitek-session-ledger">
-          <h3 style={{ fontSize: 22, fontWeight: 500, color: 'var(--nitek-ink-strong)', margin: '0 0 10px' }}>
-            {nextSession ? nextSession.title : 'Chưa có lịch sinh hoạt được lên trước'}
-          </h3>
+          {nextSession ? (
+            <h3 style={{ fontSize: 22, fontWeight: 500, color: 'var(--nitek-ink-strong)', margin: '0 0 10px' }}>
+              {nextSession.title}
+            </h3>
+          ) : (
+            <EditableText
+              editMode={isEditMode}
+              as="h3"
+              style={{ fontSize: 22, fontWeight: 500, color: 'var(--nitek-ink-strong)', margin: '0 0 10px' }}
+              value={membersSection.emptySessionTitle}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  membersSection: { ...prev.membersSection, emptySessionTitle: val },
+                }))
+              }
+            />
+          )}
 
           {sessionStatus && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
@@ -3592,7 +5356,7 @@ export default function NitekClubLanding({
           <input
             id="search-public-club-members"
             className="form-input"
-            placeholder="Tìm thành viên theo tên, lớp..."
+            placeholder={membersSection.searchPlaceholder}
             value={memberSearch}
             onChange={(e) => setMemberSearch(e.target.value)}
             style={{ maxWidth: 340, minHeight: 44 }}
@@ -3608,7 +5372,7 @@ export default function NitekClubLanding({
               fontSize: 13.5,
             }}
           >
-            <IconFileText size={15} /> Báo Vắng Sinh Hoạt
+            <IconFileText size={15} /> {membersSection.absenceBtnLabel}
           </button>
           <span className="nitek-member-total">
             Tổng số thành viên CLB: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{members.length}</strong>
@@ -3709,75 +5473,236 @@ export default function NitekClubLanding({
       <footer className="nitek-footer" aria-label="Thông tin liên hệ CLB NITEK">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-            <img
-              src={logoImg}
-              alt="NITEK"
-              style={{ width: 42, height: 42, borderRadius: 2, objectFit: 'cover', border: '1px solid var(--nitek-line-strong)' }}
-            />
-            <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 20, letterSpacing: '-0.02em', color: 'var(--nitek-ink-strong)' }}>
-                NITEK Robotics &amp; IoT Club
-              </div>
-              <div style={{ fontSize: 13.5, fontStyle: 'italic', color: 'var(--nitek-ink-muted)' }}>
-                Nơi những đam mê công nghệ được đánh thức
-              </div>
+            <EditableImageSlot
+              editMode={isEditMode}
+              slotKey={footerData.logoSlot}
+              isCustomized={Boolean(footerData.logoSlot && mediaMap[footerData.logoSlot])}
+              busy={busyMediaSlot === footerData.logoSlot}
+              label="Logo"
+              maxDim={512}
+              compact
+              onUploadFile={handleUploadCmsMedia}
+              onApplyUrl={handleApplyCmsMediaUrl}
+              onReset={handleResetCmsMedia}
+            >
+              <img
+                src={footerLogoSrc}
+                alt="NITEK"
+                style={{ width: 42, height: 42, borderRadius: 2, objectFit: 'cover', border: '1px solid var(--nitek-line-strong)' }}
+              />
+            </EditableImageSlot>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <EditableText
+                editMode={isEditMode}
+                as="div"
+                style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 20, letterSpacing: '-0.02em', color: 'var(--nitek-ink-strong)' }}
+                value={footerData.brandTitle}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    footer: { ...prev.footer, brandTitle: val },
+                  }))
+                }
+              />
+              <EditableText
+                editMode={isEditMode}
+                as="div"
+                style={{ fontSize: 13.5, fontStyle: 'italic', color: 'var(--nitek-ink-muted)' }}
+                value={footerData.slogan}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    footer: { ...prev.footer, slogan: val },
+                  }))
+                }
+              />
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: 'var(--nitek-ink-muted)', marginTop: 12 }}>
             <IconMapPin size={15} color="var(--nitek-blue-ink)" />
-            <span>Phòng STEM — Trường THPT Nguyễn Huệ, TP. Huế</span>
+            <EditableText
+              editMode={isEditMode}
+              as="span"
+              value={globalInfo.locationText}
+              onChange={(val) =>
+                setDraftContent((prev) => ({
+                  ...prev,
+                  global: { ...prev.global, locationText: val },
+                }))
+              }
+            />
           </div>
         </div>
 
         <div>
-          <div className="nitek-footer-title">Cổng tiện ích số</div>
+          <EditableText
+            editMode={isEditMode}
+            as="div"
+            className="nitek-footer-title"
+            value={footerData.col2Title}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                footer: { ...prev.footer, col2Title: val },
+              }))
+            }
+          />
           <div className="nitek-footer-links">
             <button
               type="button"
               className="nitek-footer-link"
-              onClick={() => scrollToSection('nitek-certificates', true)}
+              onClick={() => {
+                if (!isEditMode) scrollToSection('nitek-certificates', true);
+              }}
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
             >
-              <IconAward size={15} color="var(--nitek-blue-ink)" /> Tra cứu chứng nhận (NITEK Certificates)
+              <IconAward size={15} color="var(--nitek-blue-ink)" />
+              <EditableText
+                editMode={isEditMode}
+                as="span"
+                value={footerData.certLinkLabel}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    footer: { ...prev.footer, certLinkLabel: val },
+                  }))
+                }
+              />
             </button>
             <button
               type="button"
               className="nitek-footer-link"
-              onClick={() => scrollToSection('nitek-members')}
+              onClick={() => {
+                if (!isEditMode) scrollToSection('nitek-members');
+              }}
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
             >
-              <IconQrCode size={15} color="var(--nitek-blue-ink)" /> Danh sách thành viên &amp; Lấy mã QR
+              <IconQrCode size={15} color="var(--nitek-blue-ink)" />
+              <EditableText
+                editMode={isEditMode}
+                as="span"
+                value={footerData.memberLinkLabel}
+                onChange={(val) =>
+                  setDraftContent((prev) => ({
+                    ...prev,
+                    footer: { ...prev.footer, memberLinkLabel: val },
+                  }))
+                }
+              />
             </button>
             {hasActiveEvents && onSwitchToEvents && (
               <button
                 type="button"
                 className="nitek-footer-link"
-                onClick={onSwitchToEvents}
+                onClick={() => {
+                  if (!isEditMode) onSwitchToEvents();
+                }}
                 style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
               >
-                <IconCalendar size={15} color="var(--nitek-blue-ink)" /> Cổng sự kiện &amp; Check-in
+                <IconCalendar size={15} color="var(--nitek-blue-ink)" />
+                <EditableText
+                  editMode={isEditMode}
+                  as="span"
+                  value={footerData.eventLinkLabel}
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      footer: { ...prev.footer, eventLinkLabel: val },
+                    }))
+                  }
+                />
               </button>
             )}
           </div>
         </div>
 
         <div>
-          <div className="nitek-footer-title">Liên kết và Ban Chủ nhiệm</div>
+          <EditableText
+            editMode={isEditMode}
+            as="div"
+            className="nitek-footer-title"
+            value={footerData.col3Title}
+            onChange={(val) =>
+              setDraftContent((prev) => ({
+                ...prev,
+                footer: { ...prev.footer, col3Title: val },
+              }))
+            }
+          />
           <div className="nitek-footer-links">
-            <a className="nitek-footer-link" href={FANPAGE_URL} target="_blank" rel="noopener noreferrer">
-              <IconFacebook size={15} color="var(--nitek-blue-ink)" /> Fanpage Facebook NITEK
-            </a>
-            <a className="nitek-footer-link" href={`mailto:${CLUB_EMAIL}`}>
-              <IconMail size={15} color="var(--nitek-blue-ink)" /> {CLUB_EMAIL}
-            </a>
-            <a className="nitek-footer-link" href="tel:+84387151672">
-              <IconUser size={15} color="var(--nitek-blue-ink)" /> 0387 151 672 — Hoàng Minh (Chủ nhiệm)
-            </a>
+            {isEditMode ? (
+              <div className="nitek-cms-leader-fields">
+                <EditableText
+                  editMode
+                  value={footerData.fanpageLabel}
+                  placeholder="Nhãn Fanpage"
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      footer: { ...prev.footer, fanpageLabel: val },
+                    }))
+                  }
+                />
+                <EditableText
+                  editMode
+                  value={globalInfo.clubEmail}
+                  placeholder="Email CLB"
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      global: { ...prev.global, clubEmail: val },
+                    }))
+                  }
+                />
+                <EditableText
+                  editMode
+                  value={globalInfo.contactPhoneLabel}
+                  placeholder="Số điện thoại & tên liên hệ"
+                  onChange={(val) =>
+                    setDraftContent((prev) => ({
+                      ...prev,
+                      global: { ...prev.global, contactPhoneLabel: val },
+                    }))
+                  }
+                />
+                <button
+                  type="button"
+                  className="nitek-cms-mini-btn"
+                  onClick={() => setShowGlobalCmsModal(true)}
+                >
+                  <IconSettings size={12} /> Sửa URL Fanpage &amp; tel:
+                </button>
+              </div>
+            ) : (
+              <>
+                <a className="nitek-footer-link" href={globalInfo.fanpageUrl} target="_blank" rel="noopener noreferrer">
+                  <IconFacebook size={15} color="var(--nitek-blue-ink)" /> {footerData.fanpageLabel}
+                </a>
+                <a className="nitek-footer-link" href={`mailto:${globalInfo.clubEmail}`}>
+                  <IconMail size={15} color="var(--nitek-blue-ink)" /> {globalInfo.clubEmail}
+                </a>
+                <a className="nitek-footer-link" href={globalInfo.contactPhoneHref}>
+                  <IconUser size={15} color="var(--nitek-blue-ink)" /> {globalInfo.contactPhoneLabel}
+                </a>
+              </>
+            )}
           </div>
         </div>
       </footer>
 
-      <JoinClubModal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} />
+      <JoinClubModal
+        isOpen={showJoinModal}
+        onClose={() => setShowJoinModal(false)}
+        joinModal={content.joinModal}
+        globalInfo={globalInfo}
+      />
+
+      <GlobalCmsSettingsModal
+        isOpen={isEditMode && showGlobalCmsModal}
+        onClose={() => setShowGlobalCmsModal(false)}
+        content={draftContent}
+        onUpdate={setDraftContent}
+      />
 
       {typeof document !== 'undefined' &&
         createPortal(

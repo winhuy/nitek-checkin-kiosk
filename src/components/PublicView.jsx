@@ -386,7 +386,12 @@ function AbsenceRequestModal({ isOpen, onClose, members, sessions, onSubmit }) {
   );
 }
 
-export default function PublicView({ isGuest = false, isClub = false }) {
+export default function PublicView({
+  isGuest = false,
+  isClub = false,
+  isPublicEditMode = false,
+  onTogglePublicEditMode,
+}) {
   const { isGuest: authIsGuest, isAdmin, isReception } = useAuth();
   const effectiveIsGuest = isGuest || authIsGuest;
   const { selectedEventId, selectedEvent, events = [] } = useEvents();
@@ -430,6 +435,12 @@ export default function PublicView({ isGuest = false, isClub = false }) {
       }
     }
   }, [isBasicMode, defaultLandingView, safeEvents.length]);
+
+  useEffect(() => {
+    if (isAdmin && isPublicEditMode && activeSubTab !== 'club') {
+      setActiveSubTab('club');
+    }
+  }, [isAdmin, isPublicEditMode, activeSubTab]);
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
@@ -964,7 +975,10 @@ export default function PublicView({ isGuest = false, isClub = false }) {
           calculateMemberDiligenceScore={calculateMemberDiligenceScore}
           isTeacherMember={isTeacherMember}
           effectiveIsGuest={effectiveIsGuest}
+          isAdmin={isAdmin}
           isAdminOrReception={isAdmin || isReception}
+          isPublicEditMode={Boolean(isAdmin && isPublicEditMode)}
+          onTogglePublicEditMode={onTogglePublicEditMode}
           onOpenModeSettings={() => setShowSettingsModal(true)}
           onSelectQrMember={(member) => setQrMember(member)}
           onOpenAbsenceModal={() => setShowAbsenceModal(true)}

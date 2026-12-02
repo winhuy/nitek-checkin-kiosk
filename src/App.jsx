@@ -43,6 +43,7 @@ import {
   IconAlertTriangle,
   IconRefresh,
   IconSettings,
+  IconEdit,
   IconX,
 } from './components/common/CustomIcons';
 
@@ -208,6 +209,7 @@ function AppShell() {
   const [showLogin, setShowLogin] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [showModeModal, setShowModeModal] = useState(false);
+  const [isPublicEditMode, setIsPublicEditMode] = useState(false);
   const [isKioskMode, setIsKioskMode] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -234,7 +236,28 @@ function AppShell() {
   const validTab = tabs.find(t => t.id === activeTab) ? activeTab : 'public';
 
   // Hide login page after successful login
-  const handleLogout = () => { logout(); setShowLogin(false); setActiveTab('public'); };
+  const handleLogout = () => {
+    setIsPublicEditMode(false);
+    logout();
+    setShowLogin(false);
+    setActiveTab('public');
+  };
+
+  useEffect(() => {
+    if (!isAdmin && isPublicEditMode) {
+      setIsPublicEditMode(false);
+    }
+  }, [isAdmin, isPublicEditMode]);
+
+  const handleToggleHeaderPublicEdit = () => {
+    if (!isAdmin) return;
+    if (validTab !== 'public') {
+      setActiveTab('public');
+      setIsPublicEditMode(true);
+    } else {
+      setIsPublicEditMode((prev) => !prev);
+    }
+  };
 
   // If in dedicated Kiosk Mode (for reTerminal DM / Fullscreen Wall Panel)
   if (isKioskMode) {
@@ -305,6 +328,21 @@ function AppShell() {
             ) : !isBasicMode ? (
               <EventSelector onOpenCreateModal={() => setShowEventModal(true)} />
             ) : null}
+            {!isGuest && isAdmin && (
+              <button
+                id="btn-header-edit-public"
+                type="button"
+                className={`btn ${isPublicEditMode && validTab === 'public' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+                onClick={handleToggleHeaderPublicEdit}
+                title="Bật/tắt chế độ chỉnh sửa trực tiếp toàn bộ chữ và hình ảnh trên Trang Công Khai"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
+              >
+                <IconEdit size={14} color={isPublicEditMode && validTab === 'public' ? '#ffffff' : 'var(--accent-primary)'} />
+                <span className="header-hide-mobile">
+                  {isPublicEditMode && validTab === 'public' ? 'Đang sửa trang công khai' : 'Chỉnh sửa trang công khai'}
+                </span>
+              </button>
+            )}
             {!isGuest && (isAdmin || isReception) && (
               <button
                 id="btn-header-web-mode"
@@ -369,7 +407,10 @@ function AppShell() {
 
             {/* Public view: checked-in list / NITEK Club Landing Page */}
             <div hidden={validTab !== 'public'}>
-              <PublicView />
+              <PublicView
+                isPublicEditMode={isAdmin && isPublicEditMode}
+                onTogglePublicEditMode={setIsPublicEditMode}
+              />
             </div>
 
             {/* Scanner: reception + admin (Event Mode only) */}
