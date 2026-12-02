@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
 import { supabase } from '../../lib/supabaseClient';
-import { useClub, checkIsLate } from '../../contexts/ClubContext';
+import { useClub, checkIsLate, isTeacherMember } from '../../contexts/ClubContext';
 import {
   alignAndCropFace112,
   analyzeFrameViaBridge,
@@ -480,6 +480,13 @@ export default function KioskScanner({ onExitKiosk }) {
     if (!member) {
       playKioskChime('error');
       setAlertMsg({ type: 'error', text: `Không tìm thấy thành viên có mã "${cleanCode}"` });
+      setTimeout(() => setAlertMsg(null), 3500);
+      return;
+    }
+
+    if (isTeacherMember(member)) {
+      playKioskChime('error');
+      setAlertMsg({ type: 'warning', text: `${member.full_name} là Giáo viên — không lấy dữ liệu điểm danh.` });
       setTimeout(() => setAlertMsg(null), 3500);
       return;
     }
@@ -977,7 +984,7 @@ export default function KioskScanner({ onExitKiosk }) {
     }
   };
 
-  const totalMembersCount = members.filter(m => m.status !== 'inactive').length;
+  const totalMembersCount = members.filter(m => m.status !== 'inactive' && !isTeacherMember(m)).length;
   const attendanceRate = totalMembersCount > 0 ? Math.round((attendanceCount / totalMembersCount) * 100) : 0;
 
   return (

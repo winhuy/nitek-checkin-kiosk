@@ -283,11 +283,11 @@ export default function ClubMembersAdmin() {
   const fileInputRef = useRef();
 
   const absenceStatsMap = new Map(
-    members.map(m => [m.id, calculateMemberAbsenceStats(m.id, sessions, allAttendanceRecords)])
+    members.map(m => [m.id, calculateMemberAbsenceStats(m, sessions, allAttendanceRecords)])
   );
 
   const diligenceScoreMap = new Map(
-    members.map(m => [m.id, calculateMemberDiligenceScore(m.id, sessions, allAttendanceRecords)])
+    members.map(m => [m.id, calculateMemberDiligenceScore(m, sessions, allAttendanceRecords)])
   );
 
   const showToast = (text, type = 'success') => {
@@ -741,7 +741,11 @@ export default function ClubMembersAdmin() {
                       })()}
                     </td>
                     <td>
-                      {st.totalSessions === 0 ? (
+                      {isTeacherMember(m) ? (
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                          Không lấy điểm danh
+                        </span>
+                      ) : st.totalSessions === 0 ? (
                         <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           — (Chưa có buổi kết thúc)
                         </span>
@@ -772,37 +776,43 @@ export default function ClubMembersAdmin() {
                       )}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <button
-                          id={`btn-show-qr-${m.id}`}
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setQrMember(m)}
-                          title="Xem mã QR cá nhân"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                        >
-                          <IconQrCode size={13} /> QR
-                        </button>
-                        {(() => {
-                          const fpCounts = getTemplateCounts(m.face_descriptor);
-                          const hasFace = fpCounts.total > 0;
-                          return (
-                            <button
-                              id={`btn-facepass-member-${m.id}`}
-                              className={`btn btn-sm ${hasFace ? 'btn-primary' : 'btn-secondary'}`}
-                              onClick={async () => {
-                                const cands = await buildClubFaceCandidates(members);
-                                setFaceCandidatesSnapshot(cands);
-                                setFaceEnrollMember(m);
-                              }}
-                              title="Đăng ký / Quản lý khuôn mặt Facepass"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                            >
-                              <IconScanFace size={13} />
-                              {hasFace ? `Face (${fpCounts.total})` : 'ĐK Mặt'}
-                            </button>
-                          );
-                        })()}
-                      </div>
+                      {isTeacherMember(m) ? (
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          Miễn điểm danh
+                        </span>
+                      ) : (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button
+                            id={`btn-show-qr-${m.id}`}
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setQrMember(m)}
+                            title="Xem mã QR cá nhân"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <IconQrCode size={13} /> QR
+                          </button>
+                          {(() => {
+                            const fpCounts = getTemplateCounts(m.face_descriptor);
+                            const hasFace = fpCounts.total > 0;
+                            return (
+                              <button
+                                id={`btn-facepass-member-${m.id}`}
+                                className={`btn btn-sm ${hasFace ? 'btn-primary' : 'btn-secondary'}`}
+                                onClick={async () => {
+                                  const cands = await buildClubFaceCandidates(members);
+                                  setFaceCandidatesSnapshot(cands);
+                                  setFaceEnrollMember(m);
+                                }}
+                                title="Đăng ký / Quản lý khuôn mặt Facepass"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <IconScanFace size={13} />
+                                {hasFace ? `Face (${fpCounts.total})` : 'ĐK Mặt'}
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <div style={{ fontSize: 13 }}>{m.email || '—'}</div>

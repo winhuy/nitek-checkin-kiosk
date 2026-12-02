@@ -1,4 +1,4 @@
-import { useClub } from '../../contexts/ClubContext';
+import { useClub, isTeacherMember } from '../../contexts/ClubContext';
 import {
   IconUsers,
   IconCheckCircle,
@@ -13,7 +13,8 @@ export default function ClubStatsWidget() {
 
   if (!dbAvailable) return null;
 
-  const totalMembers = members.length;
+  const trackableMembers = members.filter(m => m.status !== 'inactive' && !isTeacherMember(m));
+  const totalMembers = trackableMembers.length;
   const attendedCount = activeSession?.attendance_count || 0;
   const onTimeCount = activeSession?.on_time_count || 0;
   const lateCount = activeSession?.late_count || 0;

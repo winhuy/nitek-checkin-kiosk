@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
-import { useClub, RECURRENCE_OPTIONS } from '../../contexts/ClubContext';
+import { useClub, RECURRENCE_OPTIONS, isTeacherMember } from '../../contexts/ClubContext';
 import { copyToClipboard } from '../../lib/clipboard';
 import ClubSessionModal from './ClubSessionModal';
 import {
@@ -62,8 +62,9 @@ function SessionDetailModal({ session, onClose }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
 
-  // Combine full members list with records status
-  const fullStatusList = members.map(m => {
+  // Combine trackable student members (exclude Teachers / Advisors) with records status
+  const trackableMembers = members.filter(m => !isTeacherMember(m));
+  const fullStatusList = trackableMembers.map(m => {
     // Use member_id directly — fetchAttendanceForSession already provides it
     const rec = records.find(r => r.member_id === m.id);
     let statusKey = 'unexcused';
@@ -168,7 +169,7 @@ function SessionDetailModal({ session, onClose }) {
       [`Tên buổi: ${session.title}`],
       [`Ngày: ${sessionDateFormatted} | Giờ: ${session.start_time || '08:00'} | Địa điểm: ${session.location || 'Chưa thiết lập'}`],
       [`Loại: ${session.is_mandatory === false ? 'Tự nguyện (Không tính vắng)' : 'Bắt buộc'}`],
-      [`Tổng thành viên: ${members.length} | Có mặt: ${presentList.length} | Vắng có phép: ${excusedList.length} | Vắng không phép: ${unexcusedList.length}`],
+      [`Tổng thành viên: ${trackableMembers.length} | Có mặt: ${presentList.length} | Vắng có phép: ${excusedList.length} | Vắng không phép: ${unexcusedList.length}`],
       [], // blank row
       ['STT', 'Mã TV', 'Họ Và Tên', 'Lớp', 'Trạng Thái', 'Giờ Quét', 'Trễ (Phút)', 'Ghi Chú / Lý Do Vắng'],
     ];
@@ -304,7 +305,7 @@ function SessionDetailModal({ session, onClose }) {
 
           <div style={{ background: 'rgba(79,156,249,0.1)', border: '1px solid rgba(79,156,249,0.3)', borderRadius: 'var(--radius-md)', padding: 12, textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}><IconUser size={12} color="var(--accent-primary)" /> Tổng Thành Viên</div>
-            <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--accent-primary)' }}>{members.length}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--accent-primary)' }}>{trackableMembers.length}</div>
           </div>
         </div>
 
@@ -723,6 +724,7 @@ export default function ClubSessionManager() {
     const records = s.club_attendance_records || [];
     records.filter(r => r.checkin_status === 'pending_excuse').forEach(r => {
       const member = (members || []).find(m => m.id === r.member_id) || r.club_members;
+      if (isTeacherMember(member)) return;
       allPendingRequests.push({
         recordId: r.id,
         session: s,

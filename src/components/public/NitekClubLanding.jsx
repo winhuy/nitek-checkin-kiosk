@@ -5443,40 +5443,43 @@ export default function NitekClubLanding({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
+                        marginLeft: 'auto',
                       }}
                     >
-                      <IconSchool size={14} /> Giáo Viên
+                      <IconSchool size={14} /> Giáo Viên · Không điểm danh
                     </span>
                   ) : (
-                    <span
-                      className="nitek-member-score-pill"
-                      style={{
-                        background: scoreBg,
-                        color: scoreColor,
-                        border: `1px solid ${scoreBorder}`,
-                        padding: '3px 9px',
-                        borderRadius: 2,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      <IconStar size={12} color={isNegativeScore ? 'var(--nitek-danger-ink)' : 'var(--nitek-blue-ink)'} /> {score > 0 ? `+${score}` : score}đ
-                    </span>
-                  )}
+                    <>
+                      <span
+                        className="nitek-member-score-pill"
+                        style={{
+                          background: scoreBg,
+                          color: scoreColor,
+                          border: `1px solid ${scoreBorder}`,
+                          padding: '3px 9px',
+                          borderRadius: 2,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          fontVariantNumeric: 'tabular-nums',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <IconStar size={12} color={isNegativeScore ? 'var(--nitek-danger-ink)' : 'var(--nitek-blue-ink)'} /> {score > 0 ? `+${score}` : score}đ
+                      </span>
 
-                  <button
-                    id={`btn-public-get-qr-${m.id}`}
-                    type="button"
-                    className="nitek-btn-primary nitek-btn-compact public-member-qr-btn"
-                    onClick={() => onSelectQrMember(m)}
-                    title="Bấm để lấy mã QR điểm danh cá nhân"
-                  >
-                    <IconQrCode size={14} /> Lấy Mã QR
-                  </button>
+                      <button
+                        id={`btn-public-get-qr-${m.id}`}
+                        type="button"
+                        className="nitek-btn-primary nitek-btn-compact public-member-qr-btn"
+                        onClick={() => onSelectQrMember(m)}
+                        title="Bấm để lấy mã QR điểm danh cá nhân"
+                      >
+                        <IconQrCode size={14} /> Lấy Mã QR
+                      </button>
+                    </>
+                  )}
                 </div>
               );
             })}

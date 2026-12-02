@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase as mainSupabase } from '../supabaseClient.js';
+import { isTeacherMember } from '../clubMemberRules.js';
 import { reloadBridgeTemplates } from './bridgeClient.js';
 
 const DEFAULT_FACEPASS_URL = 'https://iddzqynagemldsykkitq.supabase.co';
@@ -203,7 +204,7 @@ export async function buildClubFaceCandidates(members = []) {
 
   const candidates = [];
   for (const m of members) {
-    if (!m || m.status === 'inactive') continue;
+    if (!m || m.status === 'inactive' || isTeacherMember(m)) continue;
     const remote = byId.get(String(m.id));
     const directTemplates = extractValidTemplates(m.face_descriptor);
     const templates = remote?.templates?.length ? remote.templates : directTemplates;

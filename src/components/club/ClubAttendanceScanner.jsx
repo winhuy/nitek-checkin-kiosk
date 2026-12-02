@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../../lib/supabaseClient';
-import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS } from '../../contexts/ClubContext';
+import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS, isTeacherMember } from '../../contexts/ClubContext';
 import ClubSessionModal from './ClubSessionModal';
 import FacepassScannerPanel from '../facepass/FacepassScannerPanel';
 import { buildClubFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../../lib/facepass';
@@ -562,6 +562,15 @@ export default function ClubAttendanceScanner({ isActive }) {
 
     const member = foundMembers[0];
 
+    if (isTeacherMember(member)) {
+      playBeep('error');
+      setOverlay({
+        type: 'db_error',
+        message: `${member.full_name} là Giáo viên / Cố vấn — không lấy dữ liệu điểm danh.`,
+      });
+      return;
+    }
+
     // 2. Check duplicate for current session
     const { data: existingRec } = await supabase
       .from('club_attendance_records')
@@ -633,6 +642,15 @@ export default function ClubAttendanceScanner({ isActive }) {
         full_name: candidate.fullName,
         class_name: candidate.subtitle,
       };
+
+    if (isTeacherMember(member)) {
+      playBeep('error');
+      setOverlay({
+        type: 'db_error',
+        message: `${member.full_name} là Giáo viên / Cố vấn — không lấy dữ liệu điểm danh.`,
+      });
+      return;
+    }
 
     const { data: existingRec } = await supabase
       .from('club_attendance_records')

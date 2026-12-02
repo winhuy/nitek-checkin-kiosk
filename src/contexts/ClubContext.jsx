@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { isTeacherMember } from '../lib/clubMemberRules';
+
+export { isTeacherMember };
 
 const ClubContext = createContext();
 
@@ -121,7 +124,11 @@ export function checkIsLate(session, checkinTime = new Date()) {
 }
 
 // ─── Member Absence & Streak Calculator ────────────────────────────────
-export function calculateMemberAbsenceStats(memberId, sessionsList = [], attendanceRecordsList = []) {
+export function calculateMemberAbsenceStats(memberInput, sessionsList = [], attendanceRecordsList = []) {
+  if (memberInput && typeof memberInput === 'object' && isTeacherMember(memberInput)) {
+    return { isExempt: true, totalAbsent: 0, consecutiveAbsent: 0, excusedCount: 0, unexcusedCount: 0, attendedCount: 0, totalSessions: 0 };
+  }
+  const memberId = typeof memberInput === 'object' ? memberInput?.id : memberInput;
   if (!memberId || !Array.isArray(sessionsList) || sessionsList.length === 0) {
     return { totalAbsent: 0, consecutiveAbsent: 0, excusedCount: 0, unexcusedCount: 0, attendedCount: 0, totalSessions: 0 };
   }
@@ -188,27 +195,6 @@ export function calculateMemberAbsenceStats(memberId, sessionsList = [], attenda
     attendedCount,
     totalSessions: closedSessions.length,
   };
-}
-
-// ─── Teacher / Advisor Helper ──────────────────────────────────────────
-export function isTeacherMember(member) {
-  if (!member) return false;
-  const code = (member.member_code || '').toUpperCase();
-  const className = (member.class_name || '').toLowerCase();
-  const name = (member.full_name || '').toLowerCase();
-
-  return (
-    code === 'CLB-018' ||
-    code === 'CLB-019' ||
-    className.includes('giáo viên') ||
-    className.includes('giang vien') ||
-    className.includes('cố vấn') ||
-    className.includes('co van') ||
-    name.startsWith('thầy') ||
-    name.startsWith('thay') ||
-    name.startsWith('cô') ||
-    name.startsWith('co ')
-  );
 }
 
 // ─── Diligence Score Calculator ─────────────────────────────────────────
@@ -300,7 +286,7 @@ export function ClubProvider({ children }) {
     try {
       const { data, error } = await supabase
         .from('club_sessions')
-        .select('*, club_attendance_records(id, member_id, checkin_status, checked_in_at, notes, late_minutes, face_photo_data)')
+        .select('*, club_attendance_records(id, member_id, checkin_status, checked_in_at, notes, late_minutes, face_photo_data, club_members(id, full_name, member_code, class_name))')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -308,10 +294,10 @@ export function ClubProvider({ children }) {
         return;
       }
 
-      // Collect all attendance records
+      // Collect all attendance records (excluding Teachers / Advisors)
       const allRecs = [];
       const formatted = (data || []).map(s => {
-        const records = s.club_attendance_records || [];
+        const records = (s.club_attendance_records || []).filter(r => !isTeacherMember(r.club_members));
         records.forEach(r => allRecs.push({ ...r, session_id: s.id }));
 
         const presentCount = records.filter(r => r.checkin_status === 'on_time' || r.checkin_status === 'late' || (r.checked_in_at && r.checkin_status !== 'excused' && r.checkin_status !== 'unexcused')).length;
@@ -325,6 +311,7 @@ export function ClubProvider({ children }) {
 
         return {
           ...s,
+          club_attendance_records: records,
           description: cleanDescription || null,
           absence_cutoff_hours: cutoffHours,
           attendance_count: presentCount,
@@ -649,6 +636,10 @@ export function ClubProvider({ children }) {
     lateMinutes = 0,
     facePhotoData = null,
   }) => {
+    const targetMember = (members || []).find(m => m.id === memberId);
+    if (targetMember && isTeacherMember(targetMember)) {
+      return { data: null, error: new Error('Giáo viên / Ban Cố vấn không thuộc diện lấy dữ liệu điểm danh.') };
+    }
     const { data, error } = await supabase
       .from('club_attendance_records')
       .insert([{
@@ -666,6 +657,10 @@ export function ClubProvider({ children }) {
   };
 
   const markAbsence = async ({ memberId, sessionId, checkinStatus = 'excused', notes = '' }) => {
+    const targetMember = (members || []).find(m => m.id === memberId);
+    if (targetMember && isTeacherMember(targetMember)) {
+      return { error: new Error('Giáo viên / Ban Cố vấn không thuộc diện lấy dữ liệu điểm danh.') };
+    }
     const { data: existing } = await supabase
       .from('club_attendance_records')
       .select('id')
@@ -697,6 +692,10 @@ export function ClubProvider({ children }) {
     }
   };
   const submitAbsenceRequest = async ({ memberId, sessionId, reason }) => {
+    const targetMember = (members || []).find(m => m.id === memberId);
+    if (targetMember && isTeacherMember(targetMember)) {
+      return { error: new Error('Giáo viên / Ban Cố vấn không thuộc diện lấy dữ liệu điểm danh.') };
+    }
     const targetSession = (sessions || []).find(s => s.id === sessionId);
     if (targetSession && isAbsenceDeadlinePassed(targetSession)) {
       const deadline = getAbsenceDeadline(targetSession);
@@ -820,7 +819,8 @@ export function ClubProvider({ children }) {
       .select('*, club_members(id, full_name, member_code, class_name, email, phone)')
       .eq('session_id', sessionId)
       .order('checked_in_at', { ascending: true });
-    return { data: data || [], error };
+    const filtered = (data || []).filter((r) => !isTeacherMember(r.club_members));
+    return { data: filtered, error };
   };
 
   const fetchAttendanceForMember = async (memberId) => {
