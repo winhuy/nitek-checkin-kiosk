@@ -195,7 +195,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE club_attendance_record
       </div>
 
       {/* Sub-tabs */}
-      <div className="section-tabs" style={{ marginBottom: 0 }}>
+      <div className="section-tabs" style={{ marginBottom: 16 }}>
         <button
           id="club-tab-scanner"
           className={`section-tab ${tab === 'scanner' ? 'active' : ''}`}
@@ -222,7 +222,7 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE club_attendance_record
         </button>
       </div>
 
-      <div className="card" style={{ marginTop: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
+      <div className="card">
         {tab === 'scanner' && (
           <ClubAttendanceScanner isActive={isActive && tab === 'scanner'} />
         )}

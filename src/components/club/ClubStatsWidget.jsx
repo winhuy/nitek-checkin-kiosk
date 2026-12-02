@@ -32,7 +32,12 @@ export default function ClubStatsWidget() {
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: 8,
-        marginBottom: 12,
+        padding: '10px 16px',
+        marginBottom: 16,
+        background: 'var(--bg-card)',
+        border: '1px solid var(--border-color)',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-glass)',
         fontSize: 13,
         color: 'var(--text-secondary)',
       }}>

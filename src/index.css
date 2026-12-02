@@ -9,6 +9,10 @@
   --space-8: 32px;
   --space-12: 48px;
 
+  /* Workspace Container Rhythm */
+  --workspace-max-width: 1280px;
+  --workspace-gutter: clamp(20px, 4.5vw, 56px);
+
   /* Color System */
   --bg-primary: #0a0b0e;
   --bg-secondary: #111318;
@@ -405,8 +409,8 @@ body {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 28px;
+  gap: 18px;
+  margin-bottom: 32px;
 }
 
 .stat-card {
@@ -415,7 +419,7 @@ body {
   -webkit-backdrop-filter: blur(12px) saturate(180%);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
-  padding: 20px 24px;
+  padding: 22px 24px;
   position: relative;
   overflow: hidden;
   box-shadow: var(--shadow-glass);
@@ -2875,5 +2879,73 @@ body {
     padding: 6px 12px !important;
     font-size: 12px !important;
     min-height: 40px !important;
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   OPERATE WORKSPACE FRAME (Admin, Reception, Login, Event)
+   ══════════════════════════════════════════════════════ */
+.app-layout:not([data-active-tab="public"]) .app-header,
+.app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .app-header {
+  padding-left: max(var(--workspace-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--workspace-gutter), env(safe-area-inset-right));
+}
+
+.app-layout:not([data-active-tab="public"]) .header-inner,
+.app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .header-inner {
+  max-width: var(--workspace-max-width);
+  margin-inline: auto;
+}
+
+.app-layout:not([data-active-tab="public"]) .app-main,
+.app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .app-main {
+  max-width: calc(var(--workspace-max-width) + 2 * var(--workspace-gutter));
+  margin-inline: auto;
+  padding-top: clamp(24px, 3vw, 36px);
+  padding-bottom: max(clamp(40px, 5vw, 64px), env(safe-area-inset-bottom));
+  padding-left: max(var(--workspace-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--workspace-gutter), env(safe-area-inset-right));
+}
+
+@media (min-width: 901px) {
+  .app-layout:not([data-active-tab="public"]) .card {
+    padding: 28px;
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --workspace-gutter: clamp(20px, 4vw, 36px);
+  }
+
+  .app-layout:not([data-active-tab="public"]) .app-main,
+  .app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .app-main {
+    padding: 24px max(var(--workspace-gutter), env(safe-area-inset-left)) max(40px, env(safe-area-inset-bottom)) max(var(--workspace-gutter), env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --workspace-gutter: 16px;
+  }
+
+  .app-layout:not([data-active-tab="public"]) .app-main,
+  .app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .app-main {
+    padding: 18px max(16px, env(safe-area-inset-left)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right)) !important;
+  }
+
+  .app-layout:not([data-active-tab="public"]) .card {
+    padding: 16px !important;
+  }
+}
+
+@media (max-width: 375px) {
+  :root {
+    --workspace-gutter: 14px;
+  }
+
+  .app-layout:not([data-active-tab="public"]) .app-main,
+  .app-layout[data-active-tab="public"]:has(#btn-public-tab-event) .app-main {
+    padding: 14px max(14px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right)) !important;
   }
 }

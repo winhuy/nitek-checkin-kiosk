@@ -245,8 +245,10 @@ function AppShell() {
     );
   }
 
+  const activeShellSurface = showLogin && isGuest ? 'login' : validTab;
+
   return (
-    <div className="app-layout">
+    <div className="app-layout" data-active-tab={activeShellSurface}>
       {/* ── Liquid Ambient Backdrop (GPU Composited) ── */}
       <div className="liquid-ambient-backdrop" aria-hidden="true" />
 

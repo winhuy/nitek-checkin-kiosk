@@ -74,7 +74,20 @@ export default function StatsWidget() {
   return (
     <div style={{ marginBottom: 'var(--space-6)' }}>
       {selectedEvent && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 13, color: 'var(--text-secondary)' }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
+          padding: '10px 16px',
+          marginBottom: 16,
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius-md)',
+          boxShadow: 'var(--shadow-glass)',
+          fontSize: 13,
+          color: 'var(--text-secondary)',
+        }}>
           <IconCalendar size={15} color="var(--accent-primary)" />
           <span>Sự kiện hiện tại:</span>
           <strong style={{ color: 'var(--text-primary)' }}>{selectedEvent.name}</strong>
