@@ -388,7 +388,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   height: 100%;
   object-fit: cover;
   object-position: center 24%;
-  filter: brightness(0.82) contrast(1.05);
+  filter: brightness(0.76) contrast(1.06);
   display: block;
   will-change: opacity, transform;
 }
@@ -397,7 +397,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   position: relative;
   z-index: 1;
   width: 100%;
-  background-color: rgba(6, 11, 22, 0.46);
+  background-color: rgba(5, 10, 22, 0.54);
   display: flex;
   align-items: flex-end;
   padding: clamp(32px, 5vw, 56px) 0;
@@ -451,6 +451,8 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
 }
 
 .nitek-hero-copyplate {
+  position: relative;
+  z-index: 1;
   max-width: 100%;
   min-width: 0;
   background: transparent;
@@ -461,15 +463,26 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   gap: 10px;
 }
 
+.nitek-hero-copyplate::before {
+  content: '';
+  position: absolute;
+  inset: -20px -26px;
+  background: rgba(4, 9, 20, 0.64);
+  filter: blur(24px);
+  border-radius: 28px;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .nitek-hero-copyplate .nitek-hero-title {
   font-size: clamp(22px, 3.8vw, 52px);
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.08;
   letter-spacing: -0.025em;
   white-space: nowrap;
   text-wrap: nowrap;
   color: #ffffff;
-  text-shadow: 0 2px 24px rgba(4, 8, 18, 0.72);
+  text-shadow: 0 2px 18px rgba(2, 6, 16, 0.92), 0 1px 3px rgba(2, 6, 16, 0.9);
   margin: 0;
 }
 
@@ -479,17 +492,17 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   font-size: clamp(16px, 1.5vw, 21px);
   font-weight: 400;
   line-height: 1.35;
-  color: #f8fafc;
-  text-shadow: 0 2px 18px rgba(4, 8, 18, 0.78);
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(2, 6, 16, 0.92), 0 1px 3px rgba(2, 6, 16, 0.9);
   margin: 0;
 }
 
 .nitek-hero-copyplate .nitek-hero-place {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: 0.01em;
-  color: #cbd5e1;
-  text-shadow: 0 1px 16px rgba(4, 8, 18, 0.75);
+  color: #f1f5f9;
+  text-shadow: 0 2px 14px rgba(2, 6, 16, 0.94), 0 1px 3px rgba(2, 6, 16, 0.9);
   margin: 0;
 }
 
@@ -576,10 +589,10 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   border-radius: 999px;
   padding: 10px 22px;
   font-size: 13.5px;
-  font-weight: 500;
-  background: rgba(8, 15, 30, 0.26);
+  font-weight: 600;
+  background: rgba(6, 11, 24, 0.68);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.62);
 }
 
 .nitek-btn-hero-secondary:hover {
@@ -2172,7 +2185,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   }
 
   .nitek-landing > section {
-    scroll-margin-top: 124px;
+    scroll-margin-top: 136px;
   }
 
   .nitek-index-bar {
@@ -2358,7 +2371,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   }
 
   .nitek-landing > section {
-    scroll-margin-top: 132px;
+    scroll-margin-top: 148px;
   }
 
   .nitek-index-bar {
@@ -2427,13 +2440,36 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   }
 
   .nitek-manifesto-block {
-    padding-bottom: 28px;
-    gap: 14px;
+    padding-bottom: 20px;
+    gap: 10px;
+  }
+
+  .nitek-manifesto-title {
+    font-size: clamp(25px, 7vw, 32px);
+  }
+
+  .nitek-manifesto-lead {
+    font-size: 15px;
+    line-height: 1.55;
   }
 
   .nitek-specimen-row {
-    padding-block: 20px;
-    gap: 8px;
+    padding-block: 16px;
+    gap: 6px;
+  }
+
+  .nitek-specimen-title {
+    font-size: 19px;
+  }
+
+  .nitek-specimen-desc {
+    font-size: 14px;
+    line-height: 1.52;
+  }
+
+  .nitek-specimen-tools {
+    font-size: 12.5px;
+    line-height: 1.45;
   }
 
   .nitek-project-row {

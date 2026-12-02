@@ -1,24 +1,17 @@
-import { getSession } from './auth';
+import { getSession, isAdmin } from './auth';
 
 const API_ENDPOINT = '/api/certificates';
 
-function buildAdminHeaders() {
+async function requestCertApi(method, body = null) {
   const session = getSession();
-  if (!session?.id || !session?.username) {
+  if (!isAdmin(session)) {
     throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.');
   }
-  return {
-    'Content-Type': 'application/json',
-    'x-nitek-admin-id': session.id,
-    'x-nitek-admin-user': session.username,
-  };
-}
 
-async function requestCertApi(method, body = null) {
-  const headers = buildAdminHeaders();
   const res = await fetch(API_ENDPOINT, {
     method,
-    headers,
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 

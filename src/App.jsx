@@ -405,7 +405,7 @@ function AppShell() {
       <ThemePullCord />
 
       {/* Global Event Manager Modal */}
-      {showEventModal && !isBasicMode && (
+      {isAdmin && showEventModal && !isBasicMode && (
         <Suspense fallback={null}>
           <EventManagerModal
             isOpen={showEventModal}
@@ -416,7 +416,7 @@ function AppShell() {
       )}
 
       {/* Web Mode & Landing Settings Modal */}
-      {showModeModal && (
+      {isReception && showModeModal && (
         <Suspense fallback={null}>
           <DefaultViewSettingsModal
             isOpen={showModeModal}

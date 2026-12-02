@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { verifyAuthSessionFromReq } from './_authToken.js';
 
 const SYSTEM_AUDIT_CODE = '__SYSTEM_AUDIT_LOGS__';
 const SYSTEM_AUDIT_PROGRAM = 'SYSTEM_INTERNAL_AUDIT';
@@ -15,12 +16,6 @@ function sendJson(res, statusCode, payload) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(payload));
   return undefined;
-}
-
-function getHeader(req, name) {
-  const val = req.headers?.[name] ?? req.headers?.[name.toLowerCase()];
-  if (Array.isArray(val)) return val[0] || '';
-  return String(val || '').trim();
 }
 
 function parseBody(req) {
@@ -64,17 +59,16 @@ function isSystemAuditRow(row) {
 }
 
 async function verifyAdminSession(req) {
-  const adminId = getHeader(req, 'x-nitek-admin-id');
-  const adminUser = getHeader(req, 'x-nitek-admin-user');
-  if (!adminId || !adminUser) {
-    return { ok: false, status: 401, error: 'Thiếu thông tin xác thực quản trị viên.' };
+  const verified = verifyAuthSessionFromReq(req);
+  if (!verified.ok || verified.session.role !== 'admin') {
+    return { ok: false, status: 401, error: 'Phiên đăng nhập Quản trị viên không hợp lệ hoặc đã hết hạn.' };
   }
 
-  const mainUrl = process.env.VITE_SUPABASE_URL;
-  const mainKey = process.env.VITE_SUPABASE_ANON_KEY;
-  if (!mainUrl || !mainKey) {
-    return { ok: false, status: 500, error: 'Thiếu cấu hình Supabase xác thực Admin trên server.' };
-  }
+  const mainUrl = process.env.VITE_SUPABASE_URL || 'https://iddzqynagemldsykkitq.supabase.co';
+  const mainKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    'sb_publishable_uNLamagiQJn9AkF9inYsKg_YKvkcKLh';
 
   const mainClient = createClient(mainUrl, mainKey, {
     auth: { persistSession: false },
@@ -83,8 +77,8 @@ async function verifyAdminSession(req) {
   const { data, error } = await mainClient
     .from('app_users')
     .select('id, username, role')
-    .eq('id', adminId)
-    .eq('username', adminUser.toLowerCase())
+    .eq('id', verified.session.id)
+    .eq('username', verified.session.username)
     .eq('role', 'admin')
     .limit(1);
 

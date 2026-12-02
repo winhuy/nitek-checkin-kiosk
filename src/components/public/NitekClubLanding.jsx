@@ -178,19 +178,19 @@ const TECHNICAL_PILLARS = [
   {
     title: 'Robotics',
     description:
-      'Lắp ráp và lập trình robot tự hành (VEX IQ Basebot 2.0), ứng dụng cảm biến quang học, cảm biến khoảng cách và thuật toán điều\u00A0khiển.',
-    tags: ['VEX IQ Basebot 2.0', 'Cảm biến quang học', 'Điều khiển tự hành'],
+      'Thiết kế cơ khí truyền động và lập trình điều khiển robot thi đấu tự\u00A0hành.',
+    tags: ['VEX IQ Basebot 2.0', 'Cảm biến quang học', 'Thuật toán tự hành'],
   },
   {
     title: 'IoT & Điện tử ứng dụng',
     description:
-      'Nghiên cứu, thiết kế mạch và lập trình vi điều khiển (ESP32, Arduino) cho các hệ thống tự động hóa thông\u00A0minh.',
+      'Phát triển mạch nhúng, kết nối cảm biến và tự động hóa không gian thông\u00A0minh.',
     tags: ['ESP32 & Arduino', 'Mạch cảm biến', 'Tự động hóa'],
   },
   {
     title: 'Chế tạo số',
     description:
-      'Thiết kế mô hình 3D, in 3D đa màu, cắt hoặc khắc Laser và gia công CNC để hoàn thiện phần cứng sản\u00A0phẩm.',
+      'Mô hình hóa CAD, in 3D đa vật liệu và gia công chính xác hoàn thiện sản\u00A0phẩm.',
     tags: ['Thiết kế 3D CAD', 'In 3D đa màu', 'Laser & CNC'],
   },
 ];
@@ -2691,7 +2691,7 @@ export default function NitekClubLanding({
           <ScrollScrubText
             className="nitek-manifesto-lead"
             text={
-              'Tạo môi trường thực chiến để học sinh tiếp cận công nghệ mới, rèn luyện tư duy logic, làm việc nhóm và đưa kỹ thuật vào giải quyết những bài toán thực tế ngay trong trường\u00A0học.'
+              'Môi trường thực nghiệm giúp học sinh rèn tư duy kỹ thuật, làm chủ phần cứng và giải quyết bài toán thực\u00A0tế.'
             }
           />
         </div>

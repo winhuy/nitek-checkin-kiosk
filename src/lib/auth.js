@@ -1,60 +1,121 @@
-import { supabase } from './supabaseClient';
+const AUTH_ENDPOINT = '/api/auth';
+const LEGACY_SESSION_KEY = 'nitek_checkin_session';
 
-const SESSION_KEY = 'nitek_checkin_session';
-
-// ─── SHA-256 using Web Crypto API ─────────────────────────────────────
-export async function hashPassword(password) {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-// ─── Login ────────────────────────────────────────────────────────────
-export async function login(username, password) {
-  const hash = await hashPassword(password);
-
-  const { data, error } = await supabase
-    .from('app_users')
-    .select('id, username, role')
-    .eq('username', username.trim().toLowerCase())
-    .eq('password_hash', hash)
-    .limit(1);
-
-  if (error) throw new Error('Lỗi kết nối: ' + error.message);
-  if (!data || data.length === 0) throw new Error('Sai tên đăng nhập hoặc mật khẩu');
-
-  const user = data[0];
-  const session = {
-    id: user.id,
-    username: user.username,
-    role: user.role,
-    loginAt: new Date().toISOString(),
-  };
-
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  return session;
-}
-
-// ─── Logout ───────────────────────────────────────────────────────────
-export function logout() {
-  localStorage.removeItem(SESSION_KEY);
-}
-
-// ─── Get current session ──────────────────────────────────────────────
-export function getSession() {
+// Never trust or store auth sessions in localStorage/sessionStorage
+export function purgeLegacyStorageSession() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LEGACY_SESSION_KEY);
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(LEGACY_SESSION_KEY);
+    }
   } catch {
+    // ignore storage access restrictions
+  }
+}
+
+purgeLegacyStorageSession();
+
+let activeSession = null;
+
+function freezeSession(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id || !raw.username || !raw.role) {
+    return null;
+  }
+  return Object.freeze({
+    id: String(raw.id),
+    username: String(raw.username),
+    role: String(raw.role),
+    expiresAt: raw.expiresAt || null,
+  });
+}
+
+// ─── Login via server-side HMAC-signed HttpOnly cookie ────────────────
+export async function login(username, password) {
+  purgeLegacyStorageSession();
+
+  const res = await fetch(AUTH_ENDPOINT, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: String(username || '').trim(),
+      password: String(password || ''),
+    }),
+  });
+
+  const text = await res.text();
+  let json = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error('Máy chủ xác thực không phản hồi hợp lệ. Vui lòng thử lại.');
+  }
+
+  if (!res.ok || !json?.ok || !json?.session) {
+    activeSession = null;
+    throw new Error(json?.error || 'Thông tin đăng nhập không hợp lệ.');
+  }
+
+  activeSession = freezeSession(json.session);
+  return activeSession;
+}
+
+// ─── Verify HttpOnly HMAC session with server ─────────────────────────
+export async function verifySessionFromServer() {
+  purgeLegacyStorageSession();
+  try {
+    const res = await fetch(AUTH_ENDPOINT, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      activeSession = null;
+      return null;
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      activeSession = null;
+      return null;
+    }
+    const json = await res.json();
+    if (json?.authenticated && json?.session) {
+      activeSession = freezeSession(json.session);
+      return activeSession;
+    }
+    activeSession = null;
+    return null;
+  } catch {
+    activeSession = null;
     return null;
   }
 }
 
+// ─── Logout (clears HttpOnly cookie on server) ────────────────────────
+export async function logout() {
+  activeSession = null;
+  purgeLegacyStorageSession();
+  try {
+    await fetch(AUTH_ENDPOINT, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    });
+  } catch {
+    // ignore network failure during logout cleanup
+  }
+}
+
+// ─── Get current verified in-memory session ───────────────────────────
+export function getSession() {
+  return activeSession;
+}
+
 // ─── Role helpers ─────────────────────────────────────────────────────
-export const ROLES = { ADMIN: 'admin', RECEPTION: 'reception' };
+export const ROLES = Object.freeze({ ADMIN: 'admin', RECEPTION: 'reception' });
 
 export function isAdmin(session) {
   return session?.role === ROLES.ADMIN;
