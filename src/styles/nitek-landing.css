@@ -2227,11 +2227,11 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
 }
 
 .nitek-lightbox-dialog {
-  display: grid;
-  grid-template-columns: minmax(min(320px, 92vw), auto);
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
-  width: fit-content;
+  width: auto;
   max-width: min(94vw, 980px);
   max-height: calc(100vh - 36px);
   background: transparent;
@@ -2289,10 +2289,9 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
 }
 
 .nitek-lightbox-meta {
-  width: 0;
-  min-width: 100%;
+  width: min(92vw, 820px);
   box-sizing: border-box;
-  padding: 14px 18px;
+  padding: 14px 22px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 10px;
@@ -2300,7 +2299,7 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px 14px;
+  gap: 12px 18px;
   flex-wrap: wrap;
 }
 
