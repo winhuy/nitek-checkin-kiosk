@@ -1,12 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS, isTeacherMember, getMemberGenTag } from '../../contexts/ClubContext';
 import { normalizeScannedMemberCode } from '../../lib/clubMemberRules';
 import ClubSessionModal from './ClubSessionModal';
 import FacepassScannerPanel from '../facepass/FacepassScannerPanel';
-import { buildClubFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../../lib/facepass';
+import { buildClubFaceCandidates, logFacepassAudit } from '../../lib/facepass';
 import {
   IconCalendar,
   IconClock,
@@ -413,24 +412,19 @@ function GuestCheckinModal({
 export default function ClubAttendanceScanner({ isActive }) {
   const { activeSession, sessions, members, createSession, updateSession, deleteSession, openSession, createMember, recordAttendance, markOnTime, fetchAttendanceForSession } = useClub();
 
-  const [scanning, setScanning] = useState(false);
   const [processingCode, setProcessingCode] = useState(null);
   const [overlay, setOverlay] = useState(null); // { type, member, code, isLate, lateMinutes, startTime, message }
   const [attendanceList, setAttendanceList] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [sessionModalTarget, setSessionModalTarget] = useState(null); // 'new' | session object | null
   const [manualCode, setManualCode] = useState('');
-  const [scanMode, setScanMode] = useState('qr'); // 'qr' | 'facepass'
+  const [scanMode, setScanMode] = useState('hybrid'); // 'hybrid' (QR-first + Face) | 'qr' | 'facepass'
   const [faceCandidates, setFaceCandidates] = useState([]);
 
   // Guest Check-in Modal State
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [guestForm, setGuestForm] = useState({ full_name: '', phone: '', email: '', class_name: '', notes: '' });
   const [submittingGuest, setSubmittingGuest] = useState(false);
-
-  const qrRef = useRef(null);
-  const cooldownRef = useRef(false);
-  const lastScannedRef = useRef({ code: '', time: 0 });
 
   // ── Load attendance list for active session ───────────────────────────
   const loadAttendance = useCallback(async () => {
@@ -456,91 +450,12 @@ export default function ClubAttendanceScanner({ isActive }) {
     return () => supabase.removeChannel(ch);
   }, [activeSession, loadAttendance]);
 
-  // ── QR Scanner helpers ────────────────────────────────────────────────
-  const stopQRScanner = useCallback(async () => {
-    if (qrRef.current) {
-      try {
-        await qrRef.current.stop();
-        qrRef.current.clear();
-      } catch (_e) { /* ignore */ }
-      qrRef.current = null;
-    }
-    setScanning(false);
-  }, []);
-
-  const startQRScanner = useCallback(async () => {
-    if (qrRef.current) return;
-    try {
-      const scanner = new Html5Qrcode('club-qr-reader', {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true,
-        },
-        verbose: false,
-      });
-      qrRef.current = scanner;
-      const qrCamConfig = await resolvePreferredQrCameraConfig('environment');
-      await scanner.start(
-        qrCamConfig,
-        {
-          fps: 25, // Fluid 25 FPS scanning for instant code recognition
-          qrbox: (viewfinderWidth, viewfinderHeight) => {
-            const minDim = Math.min(viewfinderWidth, viewfinderHeight);
-            const boxSize = Math.max(180, Math.floor(minDim * 0.75));
-            return { width: boxSize, height: boxSize };
-          },
-          aspectRatio: 1.0,
-          disableFlip: true,
-          videoConstraints: {
-            facingMode: 'environment',
-            focusMode: 'continuous',
-            width: { min: 640, ideal: 1280, max: 1920 },
-            height: { min: 480, ideal: 720, max: 1080 },
-          },
-        },
-        async (rawCode) => {
-          const code = (rawCode || '').trim().toUpperCase();
-          const now = Date.now();
-
-          // Prevent spamming the same member within 2.5s
-          if (lastScannedRef.current.code === code && (now - lastScannedRef.current.time) < 2500) {
-            return;
-          }
-
-          // Snappy 600ms debounce when scanning different members
-          if (now - lastScannedRef.current.time < 600 || cooldownRef.current || processingCode) {
-            return;
-          }
-
-          lastScannedRef.current = { code, time: now };
-          cooldownRef.current = true;
-          setProcessingCode(code);
-
-          // Haptic tactile vibration feedback on supported mobile devices
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(50); } catch (_e) {}
-          }
-
-          await handleQRScan(code);
-
-          setTimeout(() => {
-            cooldownRef.current = false;
-            setProcessingCode(null);
-          }, 1000);
-        },
-        () => {} // ignore errors during scan
-      );
-      setScanning(true);
-    } catch (err) {
-      console.error('QR start failed:', err);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [processingCode, activeSession]);
-
   // ── QR / Code scan handler ────────────────────────────────────────────
   const handleQRScan = async (rawCode) => {
     const code = normalizeScannedMemberCode(rawCode);
     if (!code) return;
+    setProcessingCode(code);
+    try {
 
     // 0. Verify active session
     if (!activeSession) {
@@ -617,6 +532,9 @@ export default function ClubAttendanceScanner({ isActive }) {
       recordId: recData?.[0]?.id,
     });
     await loadAttendance();
+    } finally {
+      setProcessingCode(null);
+    }
   };
 
   useEffect(() => {
@@ -789,21 +707,6 @@ export default function ClubAttendanceScanner({ isActive }) {
       alert('Lỗi hệ thống: ' + err.message);
     }
   };
-
-  // ── Mount / unmount scanner ───────────────────────────────────────────
-  useEffect(() => {
-    if (!isActive || !activeSession || scanMode !== 'qr') {
-      stopQRScanner();
-      cooldownRef.current = false;
-      return;
-    }
-
-    const t = setTimeout(() => startQRScanner(), 500);
-    return () => {
-      clearTimeout(t);
-      stopQRScanner();
-    };
-  }, [isActive, activeSession, scanMode, startQRScanner, stopQRScanner]);
 
   // ── Create & Edit session submit ─────────────────────────────────────
   const handleSaveSessionModal = async (payload, existingSession) => {
@@ -1062,58 +965,56 @@ export default function ClubAttendanceScanner({ isActive }) {
 
       {/* Split Scanner Layout */}
       <div className="club-split-layout">
-        {/* Left: Scanner Panel */}
+        {/* Left: Unified Single-Box Scanner Panel (QR-Priority + Facepass) */}
         <div className="club-scanner-panel">
-          {/* Method Toggle: QR / Manual Code vs Facepass AI */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {/* Compact Mode Switcher (Default: Unified 1 Box — Priority QR -> Face) */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+            <button
+              id="btn-club-mode-hybrid"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'hybrid' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('hybrid')}
+              style={{ flex: 2, minWidth: 160, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanner size={14} /> Ưu tiên QR + Mặt
+            </button>
             <button
               id="btn-club-mode-qr"
               type="button"
               className={`btn btn-sm ${scanMode === 'qr' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setScanMode('qr')}
-              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
             >
-              <IconScanner size={14} /> Quét Mã QR
+              <IconScanner size={13} /> Chỉ QR
             </button>
             <button
               id="btn-club-mode-facepass"
               type="button"
               className={`btn btn-sm ${scanMode === 'facepass' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setScanMode('facepass')}
-              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
             >
-              <IconScanFace size={15} /> Gương Mặt Facepass
+              <IconScanFace size={14} /> Chỉ Mặt
             </button>
           </div>
 
-          {scanMode === 'qr' ? (
-            <div
-              id="club-qr-reader"
-              style={{
-                width: '100%',
-                borderRadius: 'var(--radius-md)',
-                overflow: 'hidden',
-                background: '#070b14',
-                minHeight: 280,
-                border: '2px solid var(--border-color)',
-              }}
-            />
-          ) : (
-            <FacepassScannerPanel
-              targetType="club"
-              candidates={faceCandidates}
-              active={isActive && Boolean(activeSession) && scanMode === 'facepass' && !overlay}
-              onVerifiedMatch={handleMemberMatchedByFace}
-              onSpoofAlert={(trk) => {
-                logFacepassAudit({
-                  contextType: 'club_session',
-                  targetId: activeSession?.id,
-                  decision: 'SPOOF_BLOCKED',
-                  spoofReason: trk?.spoofReason || trk?.statusLabel,
-                });
-              }}
-            />
-          )}
+          <FacepassScannerPanel
+            targetType="club"
+            candidates={faceCandidates}
+            enableQr={scanMode !== 'facepass'}
+            enableFace={scanMode !== 'qr'}
+            active={isActive && Boolean(activeSession) && !overlay}
+            onQrDetected={handleQRScan}
+            onVerifiedMatch={handleMemberMatchedByFace}
+            onSpoofAlert={(trk) => {
+              logFacepassAudit({
+                contextType: 'club_session',
+                targetId: activeSession?.id,
+                decision: 'SPOOF_BLOCKED',
+                spoofReason: trk?.spoofReason || trk?.statusLabel,
+              });
+            }}
+          />
 
           {/* Manual Code Input Option */}
           <form onSubmit={handleManualSubmit} style={{ marginTop: 12, display: 'flex', gap: 8 }}>
@@ -1160,12 +1061,6 @@ export default function ClubAttendanceScanner({ isActive }) {
             }}>
               <span className="loading-spinner" />
               Đang xử lý: <strong>{processingCode}</strong>
-            </div>
-          )}
-
-          {scanMode === 'qr' && !scanning && activeSession && (
-            <div style={{ marginTop: 12, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-              Đang kết nối camera…
             </div>
           )}
         </div>

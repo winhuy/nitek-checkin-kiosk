@@ -1,10 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useEvents } from '../contexts/EventContext';
 import { useClub } from '../contexts/ClubContext';
 import FacepassScannerPanel from './facepass/FacepassScannerPanel';
-import { buildEventFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../lib/facepass';
+import { buildEventFaceCandidates, logFacepassAudit } from '../lib/facepass';
 import {
   IconScanner,
   IconScanFace,
@@ -481,131 +480,17 @@ function ResultDisplay({ result }) {
 export default function ScannerView({ isActive }) {
   const { selectedEventId } = useEvents();
   const { members } = useClub();
-  const [scanMode, setScanMode] = useState('qr'); // 'qr' | 'facepass'
+  const [scanMode, setScanMode] = useState('hybrid'); // 'hybrid' (QR-first + Face) | 'qr' | 'facepass'
   const [faceCandidates, setFaceCandidates] = useState([]);
-  const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
-  const [cooldown, setCooldown] = useState(false);
   const [manualCode, setManualCode] = useState('');
-  const [cameraFacing, setCameraFacing] = useState('environment');
   const [processing, setProcessing] = useState(false);
   const [scanHistory, setScanHistory] = useState([]);
   const [welcomeAttendee, setWelcomeAttendee] = useState(null);
   const [showStaffModal, setShowStaffModal] = useState(false);
 
-  const qrRef = useRef(null);
-  const cooldownRef = useRef(false);
-  const lastScannedRef = useRef({ code: '', time: 0 });
-
-  // ─── Start scanner ──────────────────────────────────────────────────
-  const startScanner = useCallback(async () => {
-    if (qrRef.current) return;
-
-    // Initialize with hardware-accelerated QR code format and BarcodeDetector
-    const html5Qr = new Html5Qrcode('qr-reader', {
-      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-      experimentalFeatures: {
-        useBarCodeDetectorIfSupported: true,
-      },
-      verbose: false,
-    });
-    qrRef.current = html5Qr;
-
-    try {
-      const qrCamConfig = await resolvePreferredQrCameraConfig(cameraFacing);
-      await html5Qr.start(
-        qrCamConfig,
-        {
-          fps: 25, // Fluid 25 FPS scanning for instant code recognition
-          qrbox: (viewfinderWidth, viewfinderHeight) => {
-            const minDim = Math.min(viewfinderWidth, viewfinderHeight);
-            const boxSize = Math.max(180, Math.floor(minDim * 0.75));
-            return { width: boxSize, height: boxSize };
-          },
-          aspectRatio: 1.0,
-          disableFlip: cameraFacing === 'environment',
-          videoConstraints: {
-            facingMode: cameraFacing,
-            focusMode: 'continuous',
-            width: { min: 640, ideal: 1280, max: 1920 },
-            height: { min: 480, ideal: 720, max: 1080 },
-          },
-        },
-        async (decodedText) => {
-          const raw = (decodedText || '').trim().toUpperCase();
-          const now = Date.now();
-
-          // If identical code was scanned in the last 2500ms, ignore to avoid spam
-          if (lastScannedRef.current.code === raw && (now - lastScannedRef.current.time) < 2500) {
-            return;
-          }
-
-          // If scanning different codes, allow snappy 600ms debounce
-          if (now - lastScannedRef.current.time < 600 || cooldownRef.current) {
-            return;
-          }
-
-          lastScannedRef.current = { code: raw, time: now };
-          cooldownRef.current = true;
-          setCooldown(true);
-
-          // Haptic tactile vibration feedback on supported mobile devices
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(50); } catch (_e) {}
-          }
-
-          await handleCheckin(decodedText);
-
-          setTimeout(() => {
-            cooldownRef.current = false;
-            setCooldown(false);
-          }, 1000);
-        },
-        () => {}
-      );
-      setScanning(true);
-    } catch (err) {
-      console.error('Camera error:', err);
-      setResult({
-        type: 'error',
-        message: 'Không thể truy cập camera. Kiểm tra quyền truy cập.',
-      });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraFacing, selectedEventId]);
-
-  // ─── Stop scanner ───────────────────────────────────────────────────
-  const stopScanner = useCallback(async () => {
-    if (qrRef.current) {
-      try {
-        await qrRef.current.stop();
-        qrRef.current.clear();
-      } catch (_e) { /* ignore */ }
-      qrRef.current = null;
-      setScanning(false);
-    }
-  }, []);
-
-  const toggleScanner = () => {
-    if (scanning) stopScanner();
-    else startScanner();
-  };
-
-  const switchCamera = async () => {
-    await stopScanner();
-    setCameraFacing(prev => prev === 'environment' ? 'user' : 'environment');
-  };
-
   useEffect(() => {
-    if (scanning) startScanner();
-  }, [cameraFacing, startScanner, scanning]);
-
-  useEffect(() => {
-    if (!isActive || scanMode !== 'qr') stopScanner();
-  }, [isActive, scanMode, stopScanner]);
-
-  useEffect(() => {
-    if (!isActive && scanMode !== 'facepass') return undefined;
+    if (!isActive || scanMode === 'qr') return undefined;
     let cancelled = false;
     buildEventFaceCandidates({ selectedEventId, members }).then((list) => {
       if (!cancelled) setFaceCandidates(list);
@@ -614,10 +499,6 @@ export default function ScannerView({ isActive }) {
       cancelled = true;
     };
   }, [isActive, scanMode, selectedEventId, members]);
-
-  useEffect(() => {
-    return () => { stopScanner(); };
-  }, [stopScanner]);
 
   // ─── Perform check-in ───────────────────────────────────────────────
   const handleCheckin = async (code, scannedBy = 'scanner') => {
@@ -697,128 +578,78 @@ export default function ScannerView({ isActive }) {
         <div className="scanner-card">
           <div className="scanner-header">
             <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {scanMode === 'qr' ? <IconScanner size={16} /> : <IconScanFace size={16} />}
-              {scanMode === 'qr' ? 'Camera Quét Mã QR' : 'Camera Facepass AI'}
+              {scanMode === 'facepass' ? <IconScanFace size={16} /> : <IconScanner size={16} />}
+              {scanMode === 'hybrid'
+                ? 'Camera Quét Chung (Ưu tiên QR → Mặt)'
+                : scanMode === 'qr'
+                  ? 'Camera Quét Mã QR'
+                  : 'Camera Facepass AI'}
             </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {scanMode === 'qr' && scanning && (
-                <span style={{ fontSize: 12, color: '#ef4444', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{
-                    width: 8, height: 8, borderRadius: '50%',
-                    background: '#ef4444', display: 'inline-block',
-                    animation: 'pulse 1s infinite',
-                    boxShadow: '0 0 6px rgba(239,68,68,0.6)',
-                  }} />
-                  Đang quét…
-                </span>
-              )}
-              {scanMode === 'qr' && scanning && (
-                <button
-                  id="btn-switch-camera"
-                  className="btn btn-secondary btn-sm"
-                  onClick={switchCamera}
-                  title="Đổi camera"
-                  style={{ padding: '3px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
-                  <IconRefresh size={12} /> Đổi cam
-                </button>
-              )}
-            </div>
           </div>
 
-          {/* Method Toggle: QR / Manual Code vs Facepass AI */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {/* Compact Mode Switcher (Default: Unified 1 Box — Priority QR -> Face) */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+            <button
+              id="btn-event-mode-hybrid"
+              type="button"
+              className={`btn btn-sm ${scanMode === 'hybrid' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setScanMode('hybrid')}
+              style={{ flex: 2, minWidth: 160, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <IconScanner size={14} /> Ưu tiên QR + Mặt
+            </button>
             <button
               id="btn-event-mode-qr"
               type="button"
               className={`btn btn-sm ${scanMode === 'qr' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setScanMode('qr')}
-              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
             >
-              <IconScanner size={14} /> Quét Mã QR
+              <IconScanner size={13} /> Chỉ QR
             </button>
             <button
               id="btn-event-mode-facepass"
               type="button"
               className={`btn btn-sm ${scanMode === 'facepass' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setScanMode('facepass')}
-              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
             >
-              <IconScanFace size={15} /> Gương Mặt Facepass
+              <IconScanFace size={14} /> Chỉ Mặt
             </button>
           </div>
 
-          {scanMode === 'qr' ? (
-            <>
-              <div style={{ position: 'relative', width: '100%', maxWidth: 460, margin: '0 auto', minHeight: 280, borderRadius: 'var(--radius-md)', overflow: 'hidden', background: '#070b14', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <div id="qr-reader" style={{ width: '100%' }} />
-
-                {!scanning && (
-                  <div style={{
-                    position: 'absolute', inset: 0,
-                    display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', justifyContent: 'center',
-                    background: 'rgba(0,0,0,0.6)', borderRadius: 'var(--radius-md)',
-                    gap: 12, padding: 24, textAlign: 'center',
-                  }}>
-                    <div style={{ opacity: 0.6 }}><IconScanner size={48} color="var(--accent-primary)" /></div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
-                      Camera chưa hoạt động
-                    </div>
-                    <button
-                      id="btn-start-scanner"
-                      className="btn btn-primary btn-lg"
-                      onClick={toggleScanner}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-                    >
-                      <IconScanner size={18} /> Bật Camera Quét QR
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {scanning && (
-                <div style={{ marginTop: 12, textAlign: 'center' }}>
-                  <button
-                    id="btn-stop-scanner"
-                    className="btn btn-secondary btn-sm"
-                    onClick={toggleScanner}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  >
-                    <IconStop size={13} /> Tắt Camera
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            <FacepassScannerPanel
-              targetType="event"
-              eventId={selectedEventId}
-              candidates={faceCandidates}
-              active={isActive && scanMode === 'facepass' && !welcomeAttendee}
-              onVerifiedMatch={async ({ candidate, distance, engineMode }) => {
-                if (!candidate?.code) return;
-                await logFacepassAudit({
-                  contextType: 'event_scanner',
-                  targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
-                  matchedSubjectId: candidate.subjectId,
-                  matchedCode: candidate.code,
-                  decision: 'VERIFIED',
-                  cosineDistance: distance,
-                  engineMode: engineMode || 'web_wasm',
-                });
-                await handleCheckin(candidate.code, 'facepass');
-              }}
-              onSpoofAlert={(trk) => {
-                logFacepassAudit({
-                  contextType: 'event_scanner',
-                  targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
-                  decision: 'SPOOF_BLOCKED',
-                  spoofReason: trk?.spoofReason || trk?.statusLabel,
-                });
-              }}
-            />
-          )}
+          <FacepassScannerPanel
+            targetType="event"
+            eventId={selectedEventId}
+            candidates={faceCandidates}
+            enableQr={scanMode !== 'facepass'}
+            enableFace={scanMode !== 'qr'}
+            active={isActive && !welcomeAttendee}
+            onQrDetected={async (rawCode) => {
+              await handleCheckin(rawCode, 'qr');
+            }}
+            onVerifiedMatch={async ({ candidate, distance, engineMode }) => {
+              if (!candidate?.code) return;
+              await logFacepassAudit({
+                contextType: 'event_scanner',
+                targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
+                matchedSubjectId: candidate.subjectId,
+                matchedCode: candidate.code,
+                decision: 'VERIFIED',
+                cosineDistance: distance,
+                engineMode: engineMode || 'web_wasm',
+              });
+              await handleCheckin(candidate.code, 'facepass');
+            }}
+            onSpoofAlert={(trk) => {
+              logFacepassAudit({
+                contextType: 'event_scanner',
+                targetId: selectedEventId && selectedEventId !== 'all' ? selectedEventId : null,
+                decision: 'SPOOF_BLOCKED',
+                spoofReason: trk?.spoofReason || trk?.statusLabel,
+              });
+            }}
+          />
         </div>
 
         {/* Right: Manual Input + Result + Scan History */}

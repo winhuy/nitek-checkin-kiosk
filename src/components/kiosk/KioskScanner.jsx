@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import jsQR from 'jsqr';
 import { supabase } from '../../lib/supabaseClient';
 import { useClub, checkIsLate, isTeacherMember, getMemberGenTag } from '../../contexts/ClubContext';
 import { normalizeScannedMemberCode } from '../../lib/clubMemberRules';
+import { decodeQrFromRgba, shouldRunFacepassFallback } from '../../lib/qrFirstDetector';
 import {
   alignAndCropFace112,
   analyzeFrameViaBridge,
@@ -390,11 +390,11 @@ export default function KioskScanner({ onExitKiosk }) {
   const [cameraError, setCameraError] = useState(null);
   const [scanMode, setScanMode] = useState(() => {
     try {
-      return localStorage.getItem('nitek_kiosk_scan_mode') || 'qr';
+      return localStorage.getItem('nitek_kiosk_scan_mode_v2') || 'hybrid';
     } catch (_e) {
-      return 'qr';
+      return 'hybrid';
     }
-  }); // 'qr' | 'facepass' | 'hybrid'
+  }); // 'hybrid' (QR-first + Face) | 'qr' | 'facepass'
   const [faceCandidates, setFaceCandidates] = useState([]);
   const [bridgeAvailable, setBridgeAvailable] = useState(false);
 
@@ -412,6 +412,8 @@ export default function KioskScanner({ onExitKiosk }) {
   const barcodeBufferRef = useRef('');
   const lastKeyTimeRef = useRef(0);
   const lastScanTimeRef = useRef(0);
+  const qrLockUntilRef = useRef(0);
+  const qrMirrorScratchRef = useRef(null);
   const scanCtxRef = useRef(null);
   const scanFrameCountRef = useRef(0);
   const overlayRef = useRef(null);
@@ -592,7 +594,7 @@ export default function KioskScanner({ onExitKiosk }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('nitek_kiosk_scan_mode', scanMode);
+      localStorage.setItem('nitek_kiosk_scan_mode_v2', scanMode);
     } catch (_e) { /* ignore */ }
     if (scanMode === 'qr' && faceHudCanvasRef.current) {
       const ctx = faceHudCanvasRef.current.getContext('2d');
@@ -695,10 +697,12 @@ export default function KioskScanner({ onExitKiosk }) {
     }
 
     if (source && canvas && srcW > 0 && srcH > 0) {
-      // 1. QR decoding (active in 'qr' and 'hybrid' modes)
+      let qrFoundThisFrame = false;
+
+      // 1. PRIORITY 1: QR decoding FIRST (active in 'hybrid' and 'qr' modes)
       if (scanModeRef.current !== 'facepass') {
-        const SCAN_W = 400;
-        const SCAN_H = 300;
+        const SCAN_W = 480;
+        const SCAN_H = Math.max(1, Math.round((srcH / srcW) * SCAN_W));
 
         if (canvas.width !== SCAN_W) canvas.width = SCAN_W;
         if (canvas.height !== SCAN_H) canvas.height = SCAN_H;
@@ -711,21 +715,43 @@ export default function KioskScanner({ onExitKiosk }) {
           ctx.drawImage(source, 0, 0, SCAN_W, SCAN_H);
           try {
             scanFrameCountRef.current++;
-            const inversion = (scanFrameCountRef.current % 4 === 0) ? 'attemptBoth' : 'dontInvert';
+            const tryMirrored = scanFrameCountRef.current % 4 === 0;
+            const needed = SCAN_W * SCAN_H * 4;
+            if (tryMirrored && (!qrMirrorScratchRef.current || qrMirrorScratchRef.current.length !== needed)) {
+              qrMirrorScratchRef.current = new Uint8ClampedArray(needed);
+            }
             const imageData = ctx.getImageData(0, 0, SCAN_W, SCAN_H);
-            const code = jsQR(imageData.data, SCAN_W, SCAN_H, {
-              inversionAttempts: inversion,
+            const qrRes = decodeQrFromRgba(imageData.data, SCAN_W, SCAN_H, {
+              attemptBoth: scanFrameCountRef.current % 3 === 0,
+              tryMirrored,
+              mirrorScratch: tryMirrored ? qrMirrorScratchRef.current : null,
             });
-            if (code && code.data && handleProcessCodeRef.current) {
-              handleProcessCodeRef.current(code.data);
+            if (qrRes.found && qrRes.rawValue && handleProcessCodeRef.current) {
+              qrFoundThisFrame = true;
+              qrLockUntilRef.current = performance.now() + 1400;
+              faceTrackerRef.current.reset();
+              setAlertMsg(null);
+              if (faceHudCanvasRef.current) {
+                const hctx = faceHudCanvasRef.current.getContext('2d');
+                hctx?.clearRect(0, 0, faceHudCanvasRef.current.width, faceHudCanvasRef.current.height);
+              }
+              handleProcessCodeRef.current(qrRes.rawValue);
             }
           } catch (_) { /* ignore frame dropped */ }
         }
       }
 
-      // 2. Facepass AI recognition & anti-spoof (active in 'facepass' and 'hybrid' modes)
+      // 2. PRIORITY 2: Facepass AI fallback ONLY when NO QR is in frame & outside QR lockout window
+      const canRunKioskFace = shouldRunFacepassFallback({
+        enableFace: scanModeRef.current === 'facepass' || scanModeRef.current === 'hybrid',
+        qrFound: qrFoundThisFrame,
+        nowMs: now,
+        qrLockUntilMs: qrLockUntilRef.current,
+        candidateCount: bridgeAvailRef.current ? 1 : faceCandidatesRef.current.length,
+      });
+
       if (
-        (scanModeRef.current === 'facepass' || scanModeRef.current === 'hybrid') &&
+        canRunKioskFace &&
         !faceBusyRef.current &&
         now - lastFaceTickRef.current >= 140
       ) {
@@ -812,6 +838,7 @@ export default function KioskScanner({ onExitKiosk }) {
                 status: t.status,
                 label: `${t.statusLabel}${t.wearingMask ? ' [Khẩu trang]' : ''}`,
               }));
+              if (performance.now() < qrLockUntilRef.current) return;
               for (const nv of newlyVerified) {
                 const thumbCanvas = document.createElement('canvas');
                 thumbCanvas.width = 160;
@@ -836,6 +863,8 @@ export default function KioskScanner({ onExitKiosk }) {
                 });
               }
             }
+
+            if (performance.now() < qrLockUntilRef.current) return;
 
             // Handle Bridge verified faces
             if (bridgeAvailRef.current) {
@@ -1230,9 +1259,9 @@ export default function KioskScanner({ onExitKiosk }) {
               }}
             >
               {[
-                { id: 'qr', label: 'QR', icon: IconScanner },
-                { id: 'facepass', label: 'Facepass', icon: IconScanFace },
-                { id: 'hybrid', label: 'QR + Mặt', icon: IconUsers },
+                { id: 'hybrid', label: 'Ưu tiên QR + Mặt', icon: IconUsers },
+                { id: 'qr', label: 'Chỉ QR', icon: IconScanner },
+                { id: 'facepass', label: 'Chỉ Mặt', icon: IconScanFace },
               ].map((mOpt) => {
                 const MIcon = mOpt.icon;
                 const active = scanMode === mOpt.id;

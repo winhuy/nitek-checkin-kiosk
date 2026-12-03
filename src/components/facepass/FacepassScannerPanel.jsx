@@ -16,19 +16,23 @@ import {
   preloadFacepassWebModels,
   savePreferredCameraId,
 } from '../../lib/facepass';
+import { detectQrFromSource, shouldRunFacepassFallback } from '../../lib/qrFirstDetector';
 import {
   IconAlertTriangle,
   IconCamera,
   IconCpu,
   IconRefresh,
   IconScanFace,
+  IconScanner,
   IconShieldAlert,
   IconStop,
 } from '../common/CustomIcons';
 
+const QR_TICK_INTERVAL_MS = 45; // Fast ~22Hz QR-first priority check
+const QR_LOCKOUT_MS = 1400; // Suppress Facepass/Anti-Spoof while QR is active in frame
 const AI_TICK_INTERVAL_MS = 110; // ~9 AI ticks/sec decoupled from 60fps camera preview
 
-function drawFacepassHud(canvas, tracks, srcWidth, srcHeight) {
+function drawFacepassHud(canvas, tracks, srcWidth, srcHeight, qrOverlay = null) {
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
   const dispW = Math.max(1, Math.round(rect.width || srcWidth));
@@ -40,7 +44,7 @@ function drawFacepassHud(canvas, tracks, srcWidth, srcHeight) {
 
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, dispW, dispH);
-  if (!tracks || tracks.length === 0 || !srcWidth || !srcHeight) return;
+  if (!srcWidth || !srcHeight) return;
 
   // object-fit: cover scale & offset mapping
   const scale = Math.max(dispW / srcWidth, dispH / srcHeight);
@@ -48,6 +52,51 @@ function drawFacepassHud(canvas, tracks, srcWidth, srcHeight) {
   const drawH = srcHeight * scale;
   const offX = (dispW - drawW) / 2;
   const offY = (dispH - drawH) / 2;
+
+  // Priority 1: Emerald QR detection reticle (exclusively drawn when QR is in frame)
+  if (qrOverlay?.bbox) {
+    const [bx, by, bw, bh] = qrOverlay.bbox;
+    const x = bx * scale + offX;
+    const y = by * scale + offY;
+    const w = bw * scale;
+    const h = bh * scale;
+    const color = '#10b981';
+    const corner = Math.max(16, Math.min(30, Math.round(Math.min(w, h) * 0.25)));
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y + corner); ctx.lineTo(x, y); ctx.lineTo(x + corner, y);
+    ctx.moveTo(x + w - corner, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + corner);
+    ctx.moveTo(x + w, y + h - corner); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - corner, y + h);
+    ctx.moveTo(x + corner, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - corner);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.fillRect(x, y, w, h);
+
+    const text = `QR: ${qrOverlay.label || 'Đã nhận mã'}`;
+    ctx.font = '700 12.5px "Be Vietnam Pro", Inter, sans-serif';
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.min(dispW - 12, textW + 18);
+    const pillH = 26;
+    const pillX = Math.max(6, Math.min(dispW - pillW - 6, x));
+    const pillY = y >= 32 ? y - 30 : Math.min(dispH - pillH - 6, y + h + 6);
+
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 6);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillText(text, pillX + 9, pillY + 17, pillW - 16);
+    return;
+  }
+
+  if (!tracks || tracks.length === 0) return;
 
   for (const trk of tracks) {
     const [bx, by, bw, bh] = trk.bbox;
@@ -145,6 +194,9 @@ export default function FacepassScannerPanel({
   targetType = 'club', // 'club' | 'event' | 'kiosk'
   eventId = null,
   candidates = [],
+  enableQr = true,
+  enableFace = true,
+  onQrDetected = null,
   onVerifiedMatch,
   onSpoofAlert,
   active = true,
@@ -163,22 +215,37 @@ export default function FacepassScannerPanel({
   const videoRef = useRef(null);
   const overlayCanvasRef = useRef(null);
   const captureCanvasRef = useRef(null);
+  const qrCanvasRef = useRef(null);
+  const qrMirrorScratchRef = useRef(null);
   const streamRef = useRef(null);
   const selectedCamIdRef = useRef(selectedCameraId);
   selectedCamIdRef.current = selectedCameraId;
   const rafRef = useRef(null);
   const busyRef = useRef(false);
+  const qrBusyRef = useRef(false);
+  const lastQrTickRef = useRef(0);
+  const qrFrameIdxRef = useRef(0);
+  const qrLockUntilRef = useRef(0);
+  const lastQrEmitRef = useRef({ code: '', time: 0 });
   const lastAiTickRef = useRef(0);
   const trackerRef = useRef(new FacepassWebTracker({ maxLostFrames: 6, cooldownMs: 4500 }));
 
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
+  const onQrRef = useRef(onQrDetected);
+  onQrRef.current = onQrDetected;
   const onVerifiedRef = useRef(onVerifiedMatch);
   onVerifiedRef.current = onVerifiedMatch;
   const onSpoofRef = useRef(onSpoofAlert);
   onSpoofRef.current = onSpoofAlert;
   const bridgeRef = useRef(bridgeStatus);
   bridgeRef.current = bridgeStatus;
+
+  const activeDeviceInfo = cameraDevices.find((d) => d.deviceId === selectedCameraId);
+  const isRearCamera = /back|rear|environment|sau/i.test(activeDeviceInfo?.label || '');
+  const effectiveMirror = Boolean(mirrorCamera && !isRearCamera);
+  const qrEnabled = Boolean(enableQr && onQrDetected);
+  const faceEnabled = Boolean(enableFace);
 
   const stopStream = useCallback(() => {
     if (rafRef.current) {
@@ -232,7 +299,7 @@ export default function FacepassScannerPanel({
 
   // Probe optional Python Facepass Kiosk Bridge (3A); preload browser WASM if offline
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active || !faceEnabled) return undefined;
     let cancelled = false;
     checkFacepassBridgeHealth().then((info) => {
       if (cancelled) return;
@@ -250,7 +317,7 @@ export default function FacepassScannerPanel({
     return () => {
       cancelled = true;
     };
-  }, [active]);
+  }, [active, faceEnabled]);
 
   useEffect(() => {
     if (!active || pausedByUser) {
@@ -261,23 +328,104 @@ export default function FacepassScannerPanel({
     return () => stopStream();
   }, [active, pausedByUser, startStream, stopStream]);
 
-  // Main AI inference loop (decoupled from video fps)
+  // Unified Single-Box Loop: Priority 1 = QR Code (~45ms), Priority 2 = Facepass AI (~110ms when NO QR in frame)
   useEffect(() => {
     if (!active || !cameraActive || pausedByUser) return undefined;
     let cancelled = false;
 
+    const runQrPriorityCheck = async (video, vw, vh) => {
+      if (!qrEnabled || !onQrRef.current || qrBusyRef.current) return false;
+      const now = performance.now();
+      if (now - lastQrTickRef.current < QR_TICK_INTERVAL_MS) return false;
+      lastQrTickRef.current = now;
+      qrBusyRef.current = true;
+      try {
+        if (!qrCanvasRef.current) {
+          qrCanvasRef.current = document.createElement('canvas');
+        }
+        const qrRes = await detectQrFromSource(video, vw, vh, qrCanvasRef.current, {
+          frameIndex: ++qrFrameIdxRef.current,
+          mirrorScratchRef: qrMirrorScratchRef,
+        });
+        if (cancelled) return false;
+
+        if (qrRes.found && qrRes.rawValue) {
+          const lockNow = performance.now();
+          qrLockUntilRef.current = lockNow + QR_LOCKOUT_MS;
+          trackerRef.current.reset();
+
+          const labelCode = qrRes.normalizedCode || qrRes.rawValue;
+          setStatusBanner({ type: 'qr', text: `Ưu tiên QR: Đã nhận mã ${labelCode}` });
+
+          if (qrRes.bbox) {
+            const [bx, by, bw, bh] = qrRes.bbox;
+            const dispBox = effectiveMirror ? [Math.max(0, vw - bx - bw), by, bw, bh] : [bx, by, bw, bh];
+            drawFacepassHud(overlayCanvasRef.current, [], vw, vh, { bbox: dispBox, label: labelCode });
+          } else {
+            drawFacepassHud(overlayCanvasRef.current, [], vw, vh, null);
+          }
+
+          const emitKey = labelCode.toUpperCase();
+          const wallNow = Date.now();
+          const isSameRepeat =
+            lastQrEmitRef.current.code === emitKey && wallNow - lastQrEmitRef.current.time < 2500;
+          const isGlobalCooldown = wallNow - lastQrEmitRef.current.time < 700;
+          if (!isSameRepeat && !isGlobalCooldown) {
+            lastQrEmitRef.current = { code: emitKey, time: wallNow };
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              try { navigator.vibrate(50); } catch (_e) { /* ignore */ }
+            }
+            Promise.resolve(onQrRef.current?.(qrRes.rawValue)).catch(() => {});
+          }
+          return true;
+        }
+        return false;
+      } catch (_qrErr) {
+        return false;
+      } finally {
+        qrBusyRef.current = false;
+      }
+    };
+
     const runStep = async () => {
       const video = videoRef.current;
-      if (!video || video.readyState < 2 || !video.videoWidth || busyRef.current) return;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+
+      // Priority 1: Always scan QR FIRST before any Facepass inference
+      const qrFoundNow = await runQrPriorityCheck(video, vw, vh);
+      if (cancelled || qrFoundNow) return;
 
       const now = performance.now();
-      if (now - lastAiTickRef.current < AI_TICK_INTERVAL_MS) return;
+      // While QR lock window is active, hold Facepass completely paused
+      if (now < qrLockUntilRef.current) return;
+
+      // Clear expired QR banner / HUD when no QR is present and Facepass won't run
+      const availableFaceCount = bridgeRef.current?.available
+        ? Math.max(1, candidatesRef.current.length)
+        : candidatesRef.current.length;
+      const canRunFace = shouldRunFacepassFallback({
+        enableFace: faceEnabled,
+        qrFound: false,
+        nowMs: now,
+        qrLockUntilMs: qrLockUntilRef.current,
+        candidateCount: availableFaceCount,
+      });
+
+      if (!canRunFace) {
+        drawFacepassHud(overlayCanvasRef.current, [], vw, vh, null);
+        setStatusBanner((prev) => (prev?.type === 'qr' ? null : prev));
+        return;
+      }
+
+      // Priority 2: No QR in frame -> run Facepass AI recognition
+      if (busyRef.current || now - lastAiTickRef.current < AI_TICK_INTERVAL_MS) return;
       lastAiTickRef.current = now;
       busyRef.current = true;
 
       try {
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
         const scaleCap = vw > 640 ? 640 / vw : 1;
         const capW = Math.max(1, Math.round(vw * scaleCap));
         const capH = Math.max(1, Math.round(vh * scaleCap));
@@ -291,7 +439,7 @@ export default function FacepassScannerPanel({
         }
         const capCtx = capCanvas.getContext('2d', { willReadFrequently: true });
         capCtx.save();
-        if (mirrorCamera) {
+        if (effectiveMirror) {
           capCtx.translate(capW, 0);
           capCtx.scale(-1, 1);
         }
@@ -311,9 +459,10 @@ export default function FacepassScannerPanel({
             imageBase64: b64,
             contextType: ctxType,
             eventId,
-            mirrored: Boolean(mirrorCamera),
+            mirrored: Boolean(effectiveMirror),
           });
-          if (!cancelled && res?.ok) {
+          if (cancelled || performance.now() < qrLockUntilRef.current) return;
+          if (res?.ok) {
             setModelReady(true);
             if (Boolean(res.ir_active) !== Boolean(bridgeRef.current?.irActive)) {
               setBridgeStatus((prev) => ({ ...prev, irActive: Boolean(res.ir_active) }));
@@ -380,7 +529,7 @@ export default function FacepassScannerPanel({
           maxFaces: 4,
           allowMaskedFaces: true,
         });
-        if (cancelled) return;
+        if (cancelled || performance.now() < qrLockUntilRef.current) return;
         setModelReady(true);
 
         const nowEmbedMs = Date.now();
@@ -415,6 +564,7 @@ export default function FacepassScannerPanel({
               match = track.cachedMatch;
             } else {
               const emb = await extractSFaceEmbeddingFromAligned112(aligned);
+              if (cancelled || performance.now() < qrLockUntilRef.current) return;
               if (emb) {
                 match = matchEmbeddingAgainstCandidates(emb, candidatesRef.current);
                 if (match.matched) {
@@ -440,7 +590,7 @@ export default function FacepassScannerPanel({
           evaluations,
           Date.now()
         );
-        if (cancelled) return;
+        if (cancelled || performance.now() < qrLockUntilRef.current) return;
 
         drawFacepassHud(overlayCanvasRef.current, tracks, capW, capH);
 
@@ -485,10 +635,26 @@ export default function FacepassScannerPanel({
         rafRef.current = null;
       }
       busyRef.current = false;
+      qrBusyRef.current = false;
     };
-  }, [active, cameraActive, pausedByUser, mirrorCamera, targetType, eventId]);
+  }, [active, cameraActive, pausedByUser, effectiveMirror, qrEnabled, faceEnabled, targetType, eventId]);
 
-  const noTemplatesWarning = candidates.length === 0;
+  const noTemplatesWarning = faceEnabled && candidates.length === 0;
+  const telemetryLabel = qrEnabled && faceEnabled
+    ? bridgeStatus.available
+      ? 'Ưu tiên QR → Facepass Bridge'
+      : modelReady
+        ? 'Ưu tiên QR → Facepass AI'
+        : 'Ưu tiên QR • Đang nạp AI...'
+    : qrEnabled
+      ? 'Chế độ Quét Mã QR'
+      : bridgeStatus.available
+        ? bridgeStatus.irActive
+          ? 'Facepass Kiosk IR + AI'
+          : 'Facepass Python Bridge'
+        : modelReady
+          ? 'Facepass Web AI (YuNet + SFace)'
+          : 'Đang nạp Facepass AI...';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -508,17 +674,19 @@ export default function FacepassScannerPanel({
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-primary)', fontWeight: 600 }}>
-          <IconCpu size={14} color={bridgeStatus.available ? '#10b981' : '#60a5fa'} />
-          {bridgeStatus.available
-            ? bridgeStatus.irActive
-              ? 'Facepass Kiosk IR + AI'
-              : 'Facepass Python Bridge'
-            : modelReady
-              ? 'Facepass Web AI (YuNet + SFace)'
-              : 'Đang nạp Facepass AI...'}
+          {qrEnabled ? (
+            <IconScanner size={14} color="#10b981" />
+          ) : (
+            <IconCpu size={14} color={bridgeStatus.available ? '#10b981' : '#60a5fa'} />
+          )}
+          {telemetryLabel}
         </span>
-        <span style={{ color: noTemplatesWarning ? '#f59e0b' : '#34d399', fontWeight: 600 }}>
-          {candidates.length} hồ sơ khuôn mặt
+        <span style={{ color: noTemplatesWarning && !qrEnabled ? '#f59e0b' : '#34d399', fontWeight: 600 }}>
+          {qrEnabled && faceEnabled
+            ? `QR + ${candidates.length} khuôn mặt`
+            : qrEnabled
+              ? 'Sẵn sàng quét QR'
+              : `${candidates.length} hồ sơ khuôn mặt`}
         </span>
       </div>
 
@@ -557,7 +725,9 @@ export default function FacepassScannerPanel({
           overflow: 'hidden',
           border: statusBanner?.type === 'spoof'
             ? '2px solid #ef4444'
-            : '2px solid rgba(96, 165, 250, 0.35)',
+            : statusBanner?.type === 'qr'
+              ? '2px solid #10b981'
+              : '2px solid rgba(96, 165, 250, 0.35)',
         }}
       >
         <video
@@ -569,7 +739,7 @@ export default function FacepassScannerPanel({
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            transform: mirrorCamera ? 'scaleX(-1)' : 'none',
+            transform: effectiveMirror ? 'scaleX(-1)' : 'none',
             display: cameraActive ? 'block' : 'none',
           }}
         />
@@ -584,6 +754,33 @@ export default function FacepassScannerPanel({
             zIndex: 2,
           }}
         />
+        {cameraActive && qrEnabled && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 10,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 3,
+              pointerEvents: 'none',
+              background: 'rgba(7, 11, 20, 0.72)',
+              border: '1px solid rgba(16, 185, 129, 0.45)',
+              color: '#d1fae5',
+              fontSize: 11,
+              fontWeight: 600,
+              padding: '4px 12px',
+              borderRadius: 999,
+              whiteSpace: 'nowrap',
+              maxWidth: '92%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {faceEnabled
+              ? 'Đưa mã QR vào khung (ưu tiên) • Không có QR tự quét mặt'
+              : 'Đưa mã QR vào khung hình để điểm danh'}
+          </div>
+        )}
 
         {cameraActive && (
           <div
@@ -714,7 +911,27 @@ export default function FacepassScannerPanel({
         </div>
       )}
 
-      {noTemplatesWarning && (
+      {statusBanner?.type === 'qr' && (
+        <div
+          style={{
+            padding: '8px 14px',
+            borderRadius: 10,
+            background: 'rgba(16, 185, 129, 0.14)',
+            border: '1px solid rgba(16, 185, 129, 0.45)',
+            color: '#6ee7b7',
+            fontSize: 12.5,
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <IconScanner size={16} color="#10b981" />
+          <span>{statusBanner.text}</span>
+        </div>
+      )}
+
+      {noTemplatesWarning && !qrEnabled && (
         <div
           style={{
             padding: '8px 12px',
