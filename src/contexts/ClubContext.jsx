@@ -1,8 +1,25 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { isTeacherMember } from '../lib/clubMemberRules';
+import {
+  isTeacherMember,
+  getMemberGenTag,
+  getMemberRoleDetail,
+  formatMemberNotesWithGen,
+  wasSessionBeforeMemberJoined,
+  parseClubSessionDate,
+  calculateMemberAbsenceStats,
+  calculateMemberDiligenceScore,
+} from '../lib/clubMemberRules';
 
-export { isTeacherMember };
+export {
+  isTeacherMember,
+  getMemberGenTag,
+  getMemberRoleDetail,
+  formatMemberNotesWithGen,
+  wasSessionBeforeMemberJoined,
+  calculateMemberAbsenceStats,
+  calculateMemberDiligenceScore,
+};
 
 const ClubContext = createContext();
 
@@ -34,23 +51,7 @@ export const RECURRENCE_OPTIONS = [
   { value: 'weekly', label: 'Hàng tuần (Theo ngày hiện tại)' },
 ];
 
-export const parseSessionDate = (sessionDateVal) => {
-  if (!sessionDateVal) return new Date();
-  if (sessionDateVal instanceof Date) return sessionDateVal;
-
-  if (typeof sessionDateVal === 'string') {
-    const parts = sessionDateVal.split('T')[0].split('-');
-    if (parts.length === 3) {
-      const y = Number(parts[0]);
-      const m = Number(parts[1]) - 1;
-      const d = Number(parts[2]);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m, d);
-      }
-    }
-  }
-  return new Date(sessionDateVal);
-};
+export const parseSessionDate = parseClubSessionDate;
 
 export const extractCutoffHours = (session) => {
   if (!session) return 2;
@@ -123,130 +124,6 @@ export function checkIsLate(session, checkinTime = new Date()) {
   return { isLate: false, lateMinutes: 0, status: 'on_time' };
 }
 
-// ─── Member Absence & Streak Calculator ────────────────────────────────
-export function calculateMemberAbsenceStats(memberInput, sessionsList = [], attendanceRecordsList = []) {
-  if (memberInput && typeof memberInput === 'object' && isTeacherMember(memberInput)) {
-    return { isExempt: true, totalAbsent: 0, consecutiveAbsent: 0, excusedCount: 0, unexcusedCount: 0, attendedCount: 0, totalSessions: 0 };
-  }
-  const memberId = typeof memberInput === 'object' ? memberInput?.id : memberInput;
-  if (!memberId || !Array.isArray(sessionsList) || sessionsList.length === 0) {
-    return { totalAbsent: 0, consecutiveAbsent: 0, excusedCount: 0, unexcusedCount: 0, attendedCount: 0, totalSessions: 0 };
-  }
-
-  // Only consider sessions that have CLOSED AND whose date has arrived/passed (buổi sinh hoạt đã chính thức kết thúc)
-  const now = new Date();
-  const closedSessions = sessionsList
-    .filter(s => {
-      if (s.status !== 'closed') return false;
-      // Time-reference safeguard: session date must not be in the future
-      if (s.session_date) {
-        const d = parseSessionDate(s.session_date);
-        d.setHours(23, 59, 59, 999);
-        if (d > now) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => new Date(b.session_date || b.created_at) - new Date(a.session_date || a.created_at));
-
-  if (closedSessions.length === 0) {
-    return { totalAbsent: 0, consecutiveAbsent: 0, excusedCount: 0, unexcusedCount: 0, attendedCount: 0, totalSessions: 0 };
-  }
-
-  let totalAbsent = 0;
-  let excusedCount = 0;
-  let unexcusedCount = 0;
-  let consecutiveAbsent = 0;
-  let attendedCount = 0;
-  let countingStreak = true;
-
-  for (const s of closedSessions) {
-    const isMandatory = s.is_mandatory !== false; // Default true if not explicitly false
-    const records = s.club_attendance_records || [];
-    const rec = records.find(r => r.member_id === memberId) || attendanceRecordsList.find(r => r.session_id === s.id && r.member_id === memberId);
-
-    const isPresent = rec && (rec.checkin_status === 'on_time' || rec.checkin_status === 'late' || (rec.checked_in_at && rec.checkin_status !== 'excused' && rec.checkin_status !== 'unexcused'));
-
-    if (isPresent) {
-      attendedCount++;
-      countingStreak = false;
-    } else {
-      // ONLY count as absent if session is MANDATORY (Bắt buộc)
-      // If session is OPTIONAL (Không bắt buộc / Tự nguyện), absence is NOT counted!
-      if (isMandatory) {
-        totalAbsent++;
-        if (rec?.checkin_status === 'excused') {
-          excusedCount++;
-        } else {
-          unexcusedCount++;
-        }
-
-        if (countingStreak) {
-          consecutiveAbsent++;
-        }
-      }
-    }
-  }
-
-  return {
-    totalAbsent,
-    consecutiveAbsent,
-    excusedCount,
-    unexcusedCount,
-    attendedCount,
-    totalSessions: closedSessions.length,
-  };
-}
-
-// ─── Diligence Score Calculator ─────────────────────────────────────────
-// Rules:
-// Optional (is_mandatory === false): on_time (+1), late (+0.5), absent (0)
-// Mandatory (is_mandatory !== false): on_time (+2), late (+1), excused (0), unexcused / missed (-1)
-// Teachers / Advisors (isTeacherMember): null (No score)
-export function calculateMemberDiligenceScore(memberInput, sessionsList = [], attendanceRecordsList = []) {
-  if (!memberInput) return null;
-  const memberId = typeof memberInput === 'object' ? memberInput.id : memberInput;
-  const memberObj = typeof memberInput === 'object' ? memberInput : null;
-
-  if (memberObj && isTeacherMember(memberObj)) {
-    return null;
-  }
-
-  if (!memberId || !Array.isArray(sessionsList) || sessionsList.length === 0) {
-    return 0;
-  }
-
-  let totalScore = 0;
-  const now = new Date();
-
-  sessionsList.forEach(s => {
-    const isMandatory = s.is_mandatory !== false; // Default true
-    const records = s.club_attendance_records || [];
-    const rec = records.find(r => r.member_id === memberId) || attendanceRecordsList.find(r => r.session_id === s.id && r.member_id === memberId);
-
-    if (rec) {
-      if (rec.checkin_status === 'on_time') {
-        totalScore += isMandatory ? 2 : 1;
-      } else if (rec.checkin_status === 'late') {
-        totalScore += isMandatory ? 1 : 0.5;
-      } else if (rec.checkin_status === 'excused' || rec.checkin_status === 'pending_excuse') {
-        totalScore += 0;
-      } else if (rec.checkin_status === 'unexcused') {
-        totalScore += isMandatory ? -1 : 0;
-      }
-    } else {
-      // No attendance record for this session
-      // Penalize -1 ONLY for CLOSED mandatory sessions whose session_date has arrived/passed
-      if (isMandatory && s.status === 'closed') {
-        if (!s.session_date || new Date(s.session_date) <= now) {
-          totalScore -= 1;
-        }
-      }
-    }
-  });
-
-  return Math.round(totalScore * 10) / 10;
-}
-
 export function ClubProvider({ children }) {
   const [members, setMembers] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -286,7 +163,7 @@ export function ClubProvider({ children }) {
     try {
       const { data, error } = await supabase
         .from('club_sessions')
-        .select('*, club_attendance_records(id, member_id, checkin_status, checked_in_at, notes, late_minutes, face_photo_data, club_members(id, full_name, member_code, class_name))')
+        .select('*, club_attendance_records(id, member_id, checkin_status, checked_in_at, notes, late_minutes, face_photo_data, club_members(id, full_name, member_code, class_name, notes, created_at))')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -816,7 +693,7 @@ export function ClubProvider({ children }) {
     if (!sessionId || !supabase) return { data: [], error: null };
     const { data, error } = await supabase
       .from('club_attendance_records')
-      .select('*, club_members(id, full_name, member_code, class_name, email, phone)')
+      .select('*, club_members(id, full_name, member_code, class_name, email, phone, notes, created_at)')
       .eq('session_id', sessionId)
       .order('checked_in_at', { ascending: true });
     const filtered = (data || []).filter((r) => !isTeacherMember(r.club_members));

@@ -32,6 +32,7 @@ import {
   searchCertificates,
 } from '../../lib/certificateClient';
 import { copyToClipboard } from '../../lib/clipboard';
+import { getMemberGenTag, getMemberRoleDetail } from '../../lib/clubMemberRules';
 import {
   DEFAULT_PUBLIC_CONTENT,
   PUBLIC_CMS_MEDIA_PREFIX,
@@ -1364,6 +1365,7 @@ export default function NitekClubLanding({
 
   // Member Roster & Absence States
   const [memberSearch, setMemberSearch] = useState('');
+  const [memberGenFilter, setMemberGenFilter] = useState('all');
   const [absenceFilterTab, setAbsenceFilterTab] = useState('all');
   const [isAbsenceSectionOpen, setIsAbsenceSectionOpen] = useState(false);
 
@@ -2195,13 +2197,21 @@ export default function NitekClubLanding({
     }
   };
 
+  const genICount = (members || []).filter((m) => getMemberGenTag(m) === 'GEN I').length;
+  const genIICount = (members || []).filter((m) => getMemberGenTag(m) === 'GEN II').length;
+
   const filteredMembers = (members || []).filter((m) => {
-    const q = memberSearch.toLowerCase();
+    if (memberGenFilter !== 'all' && getMemberGenTag(m) !== memberGenFilter) {
+      return false;
+    }
+    const q = memberSearch.trim().toLowerCase();
     return (
       !q ||
       (m.full_name || '').toLowerCase().includes(q) ||
       (m.class_name || '').toLowerCase().includes(q) ||
-      (m.member_code || '').toLowerCase().includes(q)
+      (m.member_code || '').toLowerCase().includes(q) ||
+      (m.notes || '').toLowerCase().includes(q) ||
+      (m.phone || '').includes(q)
     );
   });
 
@@ -5389,6 +5399,24 @@ export default function NitekClubLanding({
           >
             <IconFileText size={15} /> {membersSection.absenceBtnLabel}
           </button>
+          <div className="nitek-gen-filter-group" role="tablist" aria-label="Lọc theo thế hệ thành viên">
+            {[
+              { id: 'all', label: `Tất cả (${members.length})` },
+              { id: 'GEN I', label: `GEN I (${genICount})` },
+              { id: 'GEN II', label: `GEN II (${genIICount})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={memberGenFilter === tab.id}
+                className={`nitek-gen-filter-btn ${memberGenFilter === tab.id ? 'is-active' : ''} ${tab.id === 'GEN II' ? 'is-gen-2' : ''}`}
+                onClick={() => setMemberGenFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
           <span className="nitek-member-total">
             Tổng số thành viên CLB: <strong style={{ color: 'var(--nitek-ink-strong)' }}>{members.length}</strong>
           </span>
@@ -5407,6 +5435,8 @@ export default function NitekClubLanding({
           <div className="public-member-list">
             {filteredMembers.map((m) => {
               const isTeacher = isTeacherMember(m);
+              const genTag = getMemberGenTag(m);
+              const roleDetail = getMemberRoleDetail(m);
               const score = isTeacher
                 ? null
                 : calculateMemberDiligenceScore(m, sessions, allAttendanceRecords);
@@ -5422,11 +5452,23 @@ export default function NitekClubLanding({
                   </div>
                   <div className="public-member-info">
                     <div className="public-member-name">{m.full_name}</div>
-                    {m.class_name && (
-                      <span className="public-member-class">
-                        <IconSchool size={12} color="var(--nitek-blue-ink)" /> {m.class_name}
-                      </span>
-                    )}
+                    <div className="public-member-meta">
+                      {m.class_name && (
+                        <span className="public-member-class">
+                          <IconSchool size={12} color="var(--nitek-blue-ink)" /> {m.class_name}
+                        </span>
+                      )}
+                      {genTag && (
+                        <span
+                          className={`public-member-gen-badge ${genTag === 'GEN II' ? 'is-gen-2' : 'is-gen-1'}`}
+                        >
+                          {genTag}
+                        </span>
+                      )}
+                      {!isTeacher && roleDetail && (
+                        <span className="public-member-dept">{roleDetail}</span>
+                      )}
+                    </div>
                   </div>
 
                   {isTeacher ? (

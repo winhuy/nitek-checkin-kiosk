@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabaseClient';
 import { useEvents, isEventArchived, getEventStatusInfo, parseFlexibleDate } from '../contexts/EventContext';
-import { useClub, calculateMemberDiligenceScore, isTeacherMember, getAbsenceDeadline, isAbsenceDeadlinePassed } from '../contexts/ClubContext';
+import { useClub, calculateMemberDiligenceScore, isTeacherMember, getMemberGenTag, getAbsenceDeadline, isAbsenceDeadlinePassed } from '../contexts/ClubContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { attachSpotlight } from '../lib/transitions';
@@ -52,18 +52,19 @@ function PublicMemberQRPopup({ member, onClose }) {
   }, [member]);
 
   if (!member) return null;
+  const genTag = getMemberGenTag(member);
 
   const downloadQR = () => {
     const svg = document.getElementById(`qr-public-popup-${member.id}`);
     if (!svg) return;
     const svgData = new XMLSerializer().serializeToString(svg);
     const canvas = document.createElement('canvas');
-    canvas.width = 320; canvas.height = 370;
+    canvas.width = 320; canvas.height = 384;
     const ctx = canvas.getContext('2d');
     const img = new Image();
     img.onload = () => {
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 320, 370);
+      ctx.fillRect(0, 0, 320, 384);
       ctx.drawImage(img, 35, 20, 250, 250);
       ctx.fillStyle = '#1a1a2e';
       ctx.font = 'bold 16px Inter,sans-serif';
@@ -71,12 +72,17 @@ function PublicMemberQRPopup({ member, onClose }) {
       ctx.fillText(member.full_name, 160, 298);
       ctx.font = '13px Inter,sans-serif';
       ctx.fillStyle = '#4f9cf9';
-      ctx.fillText(member.class_name ? `Lớp / Đơn vị: ${member.class_name}` : 'Thành viên CLB', 160, 322);
+      const subParts = [
+        member.member_code ? `Mã: ${member.member_code}` : null,
+        genTag || null,
+        member.class_name ? `Lớp: ${member.class_name}` : null,
+      ].filter(Boolean);
+      ctx.fillText(subParts.length > 0 ? subParts.join(' • ') : 'Thành viên CLB', 160, 324);
       ctx.font = '11px Inter,sans-serif';
       ctx.fillStyle = '#888888';
-      ctx.fillText('Mã QR Điểm Danh Cá Nhân', 160, 344);
+      ctx.fillText('Mã QR Điểm Danh Cá Nhân — CLB NITEK', 160, 350);
       const a = document.createElement('a');
-      a.download = `QR_DiemDanh_${member.full_name}.png`;
+      a.download = `QR_DiemDanh_${member.member_code || ''}_${member.full_name}.png`;
       a.href = canvas.toDataURL('image/png');
       a.click();
     };
@@ -117,22 +123,34 @@ function PublicMemberQRPopup({ member, onClose }) {
           />
         </div>
 
-        <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--text-primary)', marginBottom: 4 }}>
+        <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--text-primary)', marginBottom: 8 }}>
           {member.full_name}
         </div>
         
-        {member.class_name && (
-          <div style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
+          <span className="ticket-code" style={{ fontSize: 12 }}>{member.member_code}</span>
+          {genTag && (
+            <span style={{
+              background: genTag === 'GEN II' ? 'rgba(16,185,129,0.16)' : 'rgba(59,130,246,0.16)',
+              color: genTag === 'GEN II' ? '#10b981' : '#3b82f6',
+              border: `1px solid ${genTag === 'GEN II' ? 'rgba(16,185,129,0.4)' : 'rgba(59,130,246,0.35)'}`,
+              padding: '3px 10px', borderRadius: 12, fontSize: 11, fontWeight: 800,
+              letterSpacing: '0.04em',
+            }}>
+              {genTag}
+            </span>
+          )}
+          {member.class_name && (
             <span style={{
               background: 'rgba(79,156,249,0.15)', color: 'var(--accent-primary)',
-              padding: '4px 12px', borderRadius: 12, fontSize: 12, fontWeight: 700,
+              padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 700,
               border: '1px solid rgba(79,156,249,0.3)',
-              display: 'inline-flex', alignItems: 'center', gap: 6,
+              display: 'inline-flex', alignItems: 'center', gap: 5,
             }}>
-              <IconSchool size={13} /> Lớp / Đơn vị: {member.class_name}
+              <IconSchool size={13} /> Lớp {member.class_name}
             </span>
-          </div>
-        )}
+          )}
+        </div>
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           <button
@@ -290,11 +308,14 @@ function AbsenceRequestModal({ isOpen, onClose, members, sessions, onSubmit }) {
               required
             >
               <option value="">-- Chọn thành viên (Tên / Mã TV) --</option>
-              {members.filter(m => !isTeacherMember(m)).map(m => (
-                <option key={m.id} value={m.id}>
-                  {m.full_name} ({m.member_code}) {m.class_name ? `- Lớp ${m.class_name}` : ''}
-                </option>
-              ))}
+              {members.filter(m => !isTeacherMember(m)).map(m => {
+                const genTag = getMemberGenTag(m);
+                return (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name} ({m.member_code}){genTag ? ` [${genTag}]` : ''} {m.class_name ? `- Lớp ${m.class_name}` : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

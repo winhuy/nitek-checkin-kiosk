@@ -329,7 +329,7 @@ export const DEFAULT_PUBLIC_CONTENT = {
             id: 'grp-hc-1',
             label: 'Thành viên hậu cần',
             lead: '',
-            members: 'Thiên · Nhân · Duyên · Chi',
+            members: 'Nhân · Duyên · Chi',
           },
         ],
       },

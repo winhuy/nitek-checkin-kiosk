@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { supabase } from '../../lib/supabaseClient';
-import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS, isTeacherMember } from '../../contexts/ClubContext';
+import { useClub, checkIsLate, getAbsenceDeadline, isAbsenceDeadlinePassed, RECURRENCE_OPTIONS, isTeacherMember, getMemberGenTag } from '../../contexts/ClubContext';
+import { normalizeScannedMemberCode } from '../../lib/clubMemberRules';
 import ClubSessionModal from './ClubSessionModal';
 import FacepassScannerPanel from '../facepass/FacepassScannerPanel';
 import { buildClubFaceCandidates, logFacepassAudit, resolvePreferredQrCameraConfig } from '../../lib/facepass';
@@ -63,6 +64,7 @@ function WelcomeOverlay({ member, isLate, lateMinutes, startTime, recordId, onMa
 
   if (!member) return null;
   const firstName = member.full_name.split(' ').pop();
+  const genTag = getMemberGenTag(member);
 
   const themeColor = isLate ? '#f59e0b' : '#10b981';
   const themeBg = isLate ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)';
@@ -111,7 +113,7 @@ function WelcomeOverlay({ member, isLate, lateMinutes, startTime, recordId, onMa
           borderRadius: 24, padding: '6px 18px', fontSize: 13,
           color: themeColor, fontWeight: 600, marginBottom: 20,
         }}>
-          <IconPin size={13} /> {member.member_code} {member.class_name ? `• Lớp: ${member.class_name}` : ''}
+          <IconPin size={13} /> {member.member_code}{genTag ? ` • ${genTag}` : ''}{member.class_name ? ` • Lớp: ${member.class_name}` : ''}
         </div>
 
         {/* Status Badge */}
@@ -537,7 +539,8 @@ export default function ClubAttendanceScanner({ isActive }) {
 
   // ── QR / Code scan handler ────────────────────────────────────────────
   const handleQRScan = async (rawCode) => {
-    const code = rawCode.trim().toUpperCase();
+    const code = normalizeScannedMemberCode(rawCode);
+    if (!code) return;
 
     // 0. Verify active session
     if (!activeSession) {

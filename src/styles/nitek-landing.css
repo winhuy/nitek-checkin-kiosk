@@ -2172,6 +2172,82 @@ body:has(#btn-public-tab-event) .nitek-band--navy.nitek-morph-bleed-band {
   border-radius: var(--nitek-radius-ctrl);
 }
 
+.nitek-landing .public-member-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.nitek-landing .public-member-gen-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--nitek-radius-ctrl);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+}
+
+.nitek-landing .public-member-gen-badge.is-gen-1 {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+}
+
+.nitek-landing .public-member-gen-badge.is-gen-2 {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.34);
+}
+
+.nitek-landing .public-member-dept {
+  font-size: 12px;
+  color: var(--nitek-ink-muted);
+  font-weight: 500;
+}
+
+.nitek-landing .nitek-gen-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nitek-landing .nitek-gen-filter-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--nitek-radius-ctrl);
+  border: 1px solid var(--nitek-line-strong);
+  background: var(--nitek-surface);
+  color: var(--nitek-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.nitek-landing .nitek-gen-filter-btn:hover {
+  border-color: var(--nitek-blue-border);
+  color: var(--nitek-blue-ink);
+}
+
+.nitek-landing .nitek-gen-filter-btn.is-active {
+  background: var(--nitek-blue-ink);
+  border-color: var(--nitek-blue-ink);
+  color: #ffffff;
+}
+
+.nitek-landing .nitek-gen-filter-btn.is-gen-2.is-active {
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
 /* ─── Editorial Colophon Footer ─── */
 .nitek-footer {
   border-top: 1px solid var(--nitek-line-strong);

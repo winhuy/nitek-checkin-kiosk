@@ -2,7 +2,7 @@ import { Suspense, lazy, useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabaseClient';
-import { useClub, generateMemberCode, calculateMemberAbsenceStats, calculateMemberDiligenceScore, isTeacherMember } from '../../contexts/ClubContext';
+import { useClub, generateMemberCode, calculateMemberAbsenceStats, calculateMemberDiligenceScore, isTeacherMember, getMemberGenTag, getMemberRoleDetail, formatMemberNotesWithGen } from '../../contexts/ClubContext';
 import { buildClubFaceCandidates, getTemplateCounts } from '../../lib/facepass';
 
 const FacepassEnrollmentModal = lazy(() => import('../facepass/FacepassEnrollmentModal'));
@@ -62,6 +62,7 @@ const parseExcelClassName = (val) => {
 // ─── QR Popup ─────────────────────────────────────────────────────────────
 function MemberQRPopup({ member, onClose }) {
   if (!member) return null;
+  const genTag = getMemberGenTag(member);
 
   const downloadQR = () => {
     const svg = document.getElementById(`qr-popup-${member.id}`);
@@ -81,7 +82,7 @@ function MemberQRPopup({ member, onClose }) {
       ctx.fillText(member.full_name, 160, 298);
       ctx.font = '13px Inter,sans-serif';
       ctx.fillStyle = '#4f9cf9';
-      ctx.fillText(`Mã: ${member.member_code}${member.class_name ? ` • Lớp: ${member.class_name}` : ''}`, 160, 324);
+      ctx.fillText(`Mã: ${member.member_code}${genTag ? ` • ${genTag}` : ''}${member.class_name ? ` • Lớp: ${member.class_name}` : ''}`, 160, 324);
       ctx.font = '11px Inter,sans-serif';
       ctx.fillStyle = '#888888';
       ctx.fillText('Thẻ Thành Viên CLB', 160, 348);
@@ -130,8 +131,18 @@ function MemberQRPopup({ member, onClose }) {
           {member.full_name}
         </div>
         
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 24 }}>
           <span className="ticket-code" style={{ fontSize: 13 }}>{member.member_code}</span>
+          {genTag && (
+            <span style={{
+              background: genTag === 'GEN II' ? 'rgba(16,185,129,0.16)' : 'rgba(59,130,246,0.16)',
+              color: genTag === 'GEN II' ? '#10b981' : '#3b82f6',
+              border: `1px solid ${genTag === 'GEN II' ? 'rgba(16,185,129,0.4)' : 'rgba(59,130,246,0.35)'}`,
+              padding: '2px 10px', borderRadius: 12, fontSize: 11, fontWeight: 800,
+            }}>
+              {genTag}
+            </span>
+          )}
           {member.class_name && (
             <span style={{
               background: 'rgba(79,156,249,0.15)', color: 'var(--accent-primary)',
@@ -163,7 +174,7 @@ function MemberQRPopup({ member, onClose }) {
 // ─── AddMemberForm (inline) ───────────────────────────────────────────────
 function AddMemberForm({ onDone }) {
   const { createMember, members } = useClub();
-  const [form, setForm] = useState({ full_name: '', class_name: '', email: '', phone: '', notes: '', member_code: '' });
+  const [form, setForm] = useState({ full_name: '', class_name: '', email: '', phone: '', notes: '', member_code: '', gen_tag: 'GEN II' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -173,6 +184,7 @@ function AddMemberForm({ onDone }) {
     setLoading(true);
     const { error: err } = await createMember({
       ...form,
+      notes: formatMemberNotesWithGen(form.notes, form.gen_tag) || '',
       member_code: form.member_code.trim().toUpperCase() || generateMemberCode(members),
     });
     setLoading(false);
@@ -246,6 +258,19 @@ function AddMemberForm({ onDone }) {
             onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
           />
         </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="add-member-gen">Thế hệ (Tag)</label>
+          <select
+            id="add-member-gen"
+            className="form-select"
+            value={form.gen_tag}
+            onChange={e => setForm(f => ({ ...f, gen_tag: e.target.value }))}
+          >
+            <option value="GEN II">GEN II</option>
+            <option value="GEN I">GEN I</option>
+            <option value="">Không gán (Giáo viên / BCV)</option>
+          </select>
+        </div>
       </div>
       <div className="form-group">
         <label className="form-label" htmlFor="add-member-notes">Ghi chú / Chức vụ</label>
@@ -272,6 +297,7 @@ export default function ClubMembersAdmin() {
   const { members, sessions, allAttendanceRecords, loadingMembers, deleteMember, deleteAllMembers, updateMember, createMember, fetchMembers } = useClub();
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('active');
+  const [filterGen, setFilterGen] = useState('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [qrMember, setQrMember] = useState(null);
   const [faceEnrollMember, setFaceEnrollMember] = useState(null);
@@ -301,12 +327,14 @@ export default function ClubMembersAdmin() {
     if (filterStatus === 'active' && m.status !== 'active') return false;
     if (filterStatus === 'inactive' && m.status !== 'inactive') return false;
     if (filterStatus === 'consecutive_warning' && st.consecutiveAbsent < 2) return false;
+    if (filterGen !== 'all' && getMemberGenTag(m) !== filterGen) return false;
 
     const q = search.toLowerCase();
     return !q 
       || m.full_name.toLowerCase().includes(q) 
       || m.member_code.toLowerCase().includes(q)
       || (m.class_name || '').toLowerCase().includes(q)
+      || (m.notes || '').toLowerCase().includes(q)
       || (m.email || '').toLowerCase().includes(q) 
       || (m.phone || '').includes(q);
   });
@@ -319,7 +347,8 @@ export default function ClubMembersAdmin() {
       class_name: m.class_name || '',
       email: m.email || '',
       phone: m.phone || '',
-      notes: m.notes || '',
+      notes: getMemberRoleDetail(m),
+      gen_tag: getMemberGenTag(m) || '',
       status: m.status,
     });
     setShowAddForm(false);
@@ -327,7 +356,11 @@ export default function ClubMembersAdmin() {
 
   const handleEditSave = async (e) => {
     e.preventDefault();
-    const { error } = await updateMember(editMember.id, editForm);
+    const { gen_tag, ...rest } = editForm;
+    const { error } = await updateMember(editMember.id, {
+      ...rest,
+      notes: formatMemberNotesWithGen(rest.notes, gen_tag) || '',
+    });
     if (error) showToast('Lỗi cập nhật: ' + error.message, 'error');
     else { showToast('Đã cập nhật thông tin thành công!'); setEditMember(null); }
   };
@@ -462,6 +495,7 @@ export default function ClubMembersAdmin() {
       STT: i + 1,
       'Mã Thành Viên': m.member_code,
       'Họ và Tên': m.full_name,
+      'Thế Hệ': getMemberGenTag(m) || (isTeacherMember(m) ? 'Ban Cố vấn' : ''),
       Lớp: m.class_name || '',
       'Điểm Chuyên Cần': isTeacherMember(m) ? 'Giáo viên' : (diligenceScoreMap.get(m.id) ?? 0),
       Email: m.email || '',
@@ -514,6 +548,17 @@ export default function ClubMembersAdmin() {
           <option value="active">Hoạt động ({members.filter(m => m.status === 'active').length})</option>
           <option value="consecutive_warning">Vắng liên tục 2+ buổi ({members.filter(m => (absenceStatsMap.get(m.id)?.consecutiveAbsent ?? 0) >= 2).length})</option>
           <option value="inactive">Tạm dừng ({members.filter(m => m.status === 'inactive').length})</option>
+        </select>
+        <select
+          id="filter-member-gen"
+          className="form-select"
+          value={filterGen}
+          onChange={e => setFilterGen(e.target.value)}
+          style={{ width: 'auto' }}
+        >
+          <option value="all">Mọi thế hệ</option>
+          <option value="GEN I">GEN I ({members.filter(m => getMemberGenTag(m) === 'GEN I').length})</option>
+          <option value="GEN II">GEN II ({members.filter(m => getMemberGenTag(m) === 'GEN II').length})</option>
         </select>
 
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -616,6 +661,15 @@ export default function ClubMembersAdmin() {
                   <option value="inactive">Tạm dừng</option>
                 </select>
               </div>
+              <div className="form-group">
+                <label className="form-label">Thế hệ (Tag)</label>
+                <select className="form-select" value={editForm.gen_tag || ''}
+                  onChange={e => setEditForm(f => ({ ...f, gen_tag: e.target.value }))}>
+                  <option value="">Không gán (Giáo viên / BCV)</option>
+                  <option value="GEN I">GEN I</option>
+                  <option value="GEN II">GEN II</option>
+                </select>
+              </div>
             </div>
             <div className="form-group">
               <label className="form-label">Ghi chú / Chức vụ</label>
@@ -690,8 +744,31 @@ export default function ClubMembersAdmin() {
                           </div>
                         )}
                         <div>
-                          <div style={{ fontWeight: 600, fontSize: 14 }}>{m.full_name}</div>
-                          <span className="ticket-code" style={{ fontSize: 11 }}>{m.member_code}</span>
+                          <div style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span>{m.full_name}</span>
+                            {(() => {
+                              const genTag = getMemberGenTag(m);
+                              if (!genTag) return null;
+                              const isGen2 = genTag === 'GEN II';
+                              return (
+                                <span style={{
+                                  background: isGen2 ? 'rgba(16,185,129,0.16)' : 'rgba(59,130,246,0.16)',
+                                  color: isGen2 ? '#10b981' : '#3b82f6',
+                                  border: `1px solid ${isGen2 ? 'rgba(16,185,129,0.4)' : 'rgba(59,130,246,0.35)'}`,
+                                  padding: '1px 7px', borderRadius: 10, fontSize: 10.5, fontWeight: 800,
+                                  letterSpacing: '0.04em',
+                                }}>
+                                  {genTag}
+                                </span>
+                              );
+                            })()}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                            <span className="ticket-code" style={{ fontSize: 11 }}>{m.member_code}</span>
+                            {getMemberRoleDetail(m) && (
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>• {getMemberRoleDetail(m)}</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

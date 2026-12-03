@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
 import { supabase } from '../../lib/supabaseClient';
-import { useClub, checkIsLate, isTeacherMember } from '../../contexts/ClubContext';
+import { useClub, checkIsLate, isTeacherMember, getMemberGenTag } from '../../contexts/ClubContext';
+import { normalizeScannedMemberCode } from '../../lib/clubMemberRules';
 import {
   alignAndCropFace112,
   analyzeFrameViaBridge,
@@ -91,6 +92,7 @@ function KioskWelcomeOverlay({ overlay, onClose }) {
   if (!overlay) return null;
   const { member, isLate, lateMinutes, startTime } = overlay;
   const firstName = member?.full_name ? member.full_name.split(' ').pop() : 'Bạn';
+  const genTag = getMemberGenTag(member);
   const themeColor = isLate ? '#f59e0b' : '#10b981';
 
   return (
@@ -157,6 +159,16 @@ function KioskWelcomeOverlay({ overlay, onClose }) {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'rgba(255,255,255,0.08)', padding: '8px 20px', borderRadius: 20, fontSize: 16, fontWeight: 600, marginBottom: 24 }}>
           <IconPin size={16} color={themeColor} />
           <span>Mã: <strong>{member?.member_code}</strong></span>
+          {genTag && (
+            <span style={{
+              background: genTag === 'GEN II' ? 'rgba(16,185,129,0.22)' : 'rgba(59,130,246,0.22)',
+              color: genTag === 'GEN II' ? '#6ee7b7' : '#93c5fd',
+              border: `1px solid ${genTag === 'GEN II' ? 'rgba(16,185,129,0.5)' : 'rgba(59,130,246,0.5)'}`,
+              padding: '2px 10px', borderRadius: 12, fontSize: 13, fontWeight: 800,
+            }}>
+              {genTag}
+            </span>
+          )}
           {member?.class_name && <span>• Lớp: {member.class_name}</span>}
         </div>
 
@@ -457,7 +469,7 @@ export default function KioskScanner({ onExitKiosk }) {
   // ── Process Scan Code ───────────────────────────────────────────────────
   const handleProcessCode = useCallback(async (scannedCode, { facePhotoData = null, noteOverride = null } = {}) => {
     if (!scannedCode || cooldownRef.current) return;
-    const cleanCode = scannedCode.trim().toUpperCase();
+    const cleanCode = normalizeScannedMemberCode(scannedCode);
     if (!cleanCode) return;
 
     if (!activeSession) {
@@ -470,12 +482,24 @@ export default function KioskScanner({ onExitKiosk }) {
     cooldownRef.current = true;
     setTimeout(() => { cooldownRef.current = false; }, 2500);
 
-    // 1. Find member by code or id
-    const member = members.find(m =>
+    // 1. Find member by code, id, or phone (with live Supabase fallback for newly added GEN II members)
+    let member = members.find(m =>
       m.member_code?.toUpperCase() === cleanCode ||
       m.id === cleanCode ||
       m.phone === cleanCode
     );
+
+    if (!member && supabase) {
+      const { data: liveMembers } = await supabase
+        .from('club_members')
+        .select('*')
+        .or(`member_code.eq.${cleanCode},phone.eq.${cleanCode}`)
+        .eq('status', 'active')
+        .limit(1);
+      if (liveMembers && liveMembers.length > 0) {
+        member = liveMembers[0];
+      }
+    }
 
     if (!member) {
       playKioskChime('error');
